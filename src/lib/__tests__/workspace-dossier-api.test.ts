@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { approvalRevision } from '@/lib/approval-revision'
 
 const { prismaMock, authMock } = vi.hoisted(() => ({
   prismaMock: {
@@ -47,6 +48,7 @@ const workspace = {
       summary: 'Sessions are bearer credentials.',
       status: 'IN_REVIEW',
       impact: 'HIGH',
+      ownerId: 'u1',
       debtScore: 65,
       debtRationale: 'Only one evidence item (+25)',
       updatedAt: new Date('2026-10-21T12:00:00.000Z'),
@@ -77,6 +79,27 @@ describe('POST /api/workspaces/[id]/dossiers', () => {
     })
   })
 
+  it('labels stale and legacy approval coverage in generated dossiers', async () => {
+    const decision = workspace.decisions[0]
+    prismaMock.workspace.findUnique.mockResolvedValue({
+      ...workspace,
+      decisions: [{
+        ...decision,
+        summary: 'Materially different.',
+        approvals: [
+          { role: 'OWNER', status: 'APPROVED', contentHash: approvalRevision(decision), createdAt: new Date() },
+          { role: 'REVIEWER', status: 'REJECTED', contentHash: 'd'.repeat(64), createdAt: new Date() },
+        ],
+      }],
+    })
+    const res = await postDossier('w1')
+    expect(res.status).toBe(201)
+    const output = prismaMock.workspaceDossier.create.mock.calls[0][0].data.content
+    expect(output).toContain('Coverage: Stale (decision or evidence changed)')
+    expect(output).toContain('Coverage: Unverifiable (recorded before revision tracking)')
+    expect(output).toContain('no review for its current revision')
+  })
+
   it('generates a versioned dossier from the workspace', async () => {
     const res = await postDossier('w1')
     const body = await res.json()
@@ -87,6 +110,33 @@ describe('POST /api/workspaces/[id]/dossiers', () => {
     expect(data).toMatchObject({ workspaceId: 'w1', version: 1 })
     expect(data.content).toContain('# Decision Diligence Dossier — Project Kestrel')
     expect(data.contentHash).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('allocates a fresh dossier version after a concurrent insert wins', async () => {
+    prismaMock.workspaceDossier.aggregate
+      .mockResolvedValueOnce({ _max: { version: null } })
+      .mockResolvedValueOnce({ _max: { version: 1 } })
+    prismaMock.workspaceDossier.create
+      .mockRejectedValueOnce(Object.assign(new Error('Unique version'), { code: 'P2002' }))
+      .mockResolvedValueOnce({ id: 'second', version: 2 })
+
+    const res = await postDossier('w1')
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ id: 'second', version: 2 })
+    expect(prismaMock.workspaceDossier.create.mock.calls.map(([input]) => input.data.version)).toEqual([1, 2])
+  })
+
+  it('returns a retryable conflict if dossier version contention persists', async () => {
+    prismaMock.workspaceDossier.create.mockRejectedValue(
+      Object.assign(new Error('Unique version'), { code: 'P2002' })
+    )
+
+    const res = await postDossier('w1')
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'VERSION_CONFLICT', error: expect.stringContaining('Try again') })
+    expect(prismaMock.workspaceDossier.create).toHaveBeenCalledTimes(3)
   })
 
   it('requires at least one decision', async () => {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { approvalRevision } from '@/lib/approval-revision'
 
 const { prismaMock, authMock } = vi.hoisted(() => ({
   prismaMock: {
@@ -30,6 +31,7 @@ const baseDecision = {
   evidence: [
     {
       id: 'e1',
+      snapshotId: null,
       kind: 'CODE',
       source: 'src/auth/session.ts:42',
       commit: 'abc123',
@@ -74,7 +76,7 @@ describe('POST /api/decisions/[id]/approvals', () => {
       role: 'REVIEWER',
       status: 'APPROVED',
       note: 'Evidence is sufficient.',
-      contentHash: 'b'.repeat(64),
+      contentHash: approvalRevision(baseDecision),
       createdAt: new Date('2026-10-03T09:00:00.000Z'),
       decidedAt: new Date('2026-10-03T09:00:00.000Z'),
       actor: { name: 'Reviewer', email: 'reviewer@example.com' },
@@ -85,6 +87,7 @@ describe('POST /api/decisions/[id]/approvals', () => {
     const res = await postApproval('d1', {
       status: 'APPROVED',
       note: 'Evidence is sufficient.',
+      revision: approvalRevision(baseDecision),
     })
 
     expect(res.status).toBe(201)
@@ -96,8 +99,19 @@ describe('POST /api/decisions/[id]/approvals', () => {
       status: 'APPROVED',
       note: 'Evidence is sufficient.',
     })
-    expect(data.contentHash).toMatch(/^[a-f0-9]{64}$/)
+    expect(data.contentHash).toBe(approvalRevision(baseDecision))
+    expect((await res.json()).freshness).toBe('CURRENT')
     expect(data.decidedAt).toBeInstanceOf(Date)
+  })
+
+  it('requires the revision actually reviewed and rejects a material edit after page load', async () => {
+    const missing = await postApproval('d1', { status: 'APPROVED' })
+    expect(missing.status).toBe(400)
+
+    prismaMock.decision.findUnique.mockResolvedValue({ ...baseDecision, summary: 'A different choice' })
+    const outdated = await postApproval('d1', { status: 'APPROVED', revision: approvalRevision(baseDecision) })
+    expect(outdated.status).toBe(409)
+    expect(prismaMock.approval.create).not.toHaveBeenCalled()
   })
 
   it('blocks viewers from recording approvals', async () => {
@@ -147,6 +161,50 @@ describe('POST /api/decisions/[id]/reports', () => {
     expect(data.content).toContain('# Decision Evidence Report — Proceed with Kestrel')
     expect(data.content).toContain('src/auth/session.ts:42')
     expect(data.contentHash).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('allocates a fresh report version after a concurrent insert wins', async () => {
+    prismaMock.report.aggregate
+      .mockResolvedValueOnce({ _max: { version: null } })
+      .mockResolvedValueOnce({ _max: { version: 1 } })
+    prismaMock.report.create
+      .mockRejectedValueOnce(Object.assign(new Error('Unique version'), { code: 'P2002' }))
+      .mockResolvedValueOnce({ id: 'second', version: 2 })
+
+    const res = await postReport('d1')
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ id: 'second', version: 2 })
+    expect(prismaMock.report.create.mock.calls.map(([input]) => input.data.version)).toEqual([1, 2])
+  })
+
+  it('returns a retryable conflict if report version contention persists', async () => {
+    prismaMock.report.create.mockRejectedValue(
+      Object.assign(new Error('Unique version'), { code: 'P2002' })
+    )
+
+    const res = await postReport('d1')
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'VERSION_CONFLICT', error: expect.stringContaining('Try again') })
+    expect(prismaMock.report.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps stale approval history in new reports without lending it current coverage', async () => {
+    prismaMock.decision.findUnique.mockResolvedValue({
+      ...baseDecision,
+      summary: 'A different choice',
+      approvals: [{
+        role: 'REVIEWER', status: 'APPROVED', createdAt: new Date(),
+        contentHash: approvalRevision(baseDecision),
+      }],
+    })
+    const res = await postReport('d1')
+
+    expect(res.status).toBe(201)
+    const content = prismaMock.report.create.mock.calls[0][0].data.content
+    expect(content).toContain('Coverage: Stale (decision or evidence changed)')
+    expect(content).toContain('No review on the current revision (+20)')
   })
 
   it('refuses a report without evidence', async () => {

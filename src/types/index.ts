@@ -333,6 +333,7 @@ export interface DecisionPinRecord {
 }
 
 export interface ApprovalRecord {
+  freshness: 'CURRENT' | 'STALE' | 'UNVERIFIABLE'
   id: string
   role: string
   status: string
@@ -354,6 +355,7 @@ export interface ReportRecord {
 }
 
 export interface DecisionDetail {
+  revision: string | null
   id: string
   workspaceId: string
   title: string

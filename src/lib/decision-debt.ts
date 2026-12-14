@@ -11,8 +11,8 @@ export interface DebtApproval {
 export interface DebtInput {
   status: string
   impact: string
-  evidence: DebtEvidence[]
-  approvals: DebtApproval[]
+  evidence: readonly DebtEvidence[]
+  approvals: readonly DebtApproval[]
 }
 
 export interface DebtResult {
@@ -82,7 +82,7 @@ export function scoreDecisionDebt(input: DebtInput): DebtResult {
     reasons.push('Approval is pending (+10)')
   } else {
     score += 20
-    reasons.push('No approval recorded (+20)')
+    reasons.push('No review on the current revision (+20)')
   }
 
   if (input.status === 'DRAFT') {
@@ -93,7 +93,7 @@ export function scoreDecisionDebt(input: DebtInput): DebtResult {
     reasons.push('Decision is in review (+5)')
   } else if (input.status === 'APPROVED') {
     score -= 10
-    reasons.push('Decision is approved (-10)')
+    reasons.push('Decision workflow is marked approved (-10)')
   }
 
   if (input.impact === 'CRITICAL') {

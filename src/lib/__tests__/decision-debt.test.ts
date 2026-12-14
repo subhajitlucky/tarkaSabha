@@ -13,7 +13,7 @@ describe('scoreDecisionDebt', () => {
     expect(result.score).toBe(85)
     expect(result.level).toBe('CRITICAL')
     expect(result.rationale).toContain('No evidence attached')
-    expect(result.rationale).toContain('No approval recorded')
+    expect(result.rationale).toContain('No review on the current revision')
   })
 
   it('reduces debt when evidence and approval are present', () => {

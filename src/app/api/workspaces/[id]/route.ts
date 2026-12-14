@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import {
@@ -79,7 +80,9 @@ export async function GET(
             summary: true,
             status: true,
             impact: true,
-            debtScore: true,
+            ownerId: true,
+            evidence: { select: approvalEvidenceSelect },
+            approvals: { select: { status: true, contentHash: true } },
             revisitAt: true,
             outcome: true,
             updatedAt: true,
@@ -95,7 +98,11 @@ export async function GET(
       return NextResponse.json({ error: 'Workspace not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ ...workspace, role: membership.role })
+    const decisions = workspace.decisions.map(({ evidence, approvals, ownerId, ...record }) => ({
+      ...record,
+      debtScore: evaluateDecisionReview({ ...record, ownerId, evidence, approvals }).debt.score,
+    }))
+    return NextResponse.json({ ...workspace, decisions, role: membership.role })
   } catch (error) {
     console.error('Error fetching workspace:', error)
     return NextResponse.json({ error: 'Failed to fetch workspace' }, { status: 500 })

@@ -51,10 +51,10 @@ describe('GET /api/workspaces/[id]/insights', () => {
     expect(res.status).toBe(200)
     expect(body).toMatchObject({
       totalDecisions: 1,
-      averageDebt: 30,
+      averageDebt: 45,
       evidenceCoverage: 100,
       totalEvidence: 1,
-      totalApprovals: 1,
+      totalApprovals: 0,
     })
     expect(prismaMock.decision.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { workspaceId: 'w1' } })

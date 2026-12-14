@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     type: 'article',
     title: 'Sample decision dossier — Tarka Sabha',
     description:
-      'What the code decided, what proves it, and what remains unresolved. A source-backed diligence dossier built from a public repository at one commit.',
+      'What the code decided, what supports it, and what remains unresolved. A source-backed diligence dossier built from a public repository at one commit.',
     url: '/diligence',
   },
 }
@@ -931,7 +931,7 @@ export default function DiligencePage() {
                 <span className="text-accent">before you sign.</span>
               </h1>
               <p className="mt-6 max-w-lg text-base leading-relaxed text-muted sm:text-lg">
-                A source-backed dossier of what the target decided, what proves
+                A source-backed dossier of what the target decided, what supports
                 it, and what remains unresolved — read from a public repository
                 at a single commit.
               </p>
@@ -1387,7 +1387,7 @@ export default function DiligencePage() {
           <SectionHeading
             number="04"
             eyebrow="Evidence ledger"
-            title="Eight pieces of evidence. Every claim has coordinates."
+            title="Eight pieces of evidence, each with source coordinates."
             description="Six core items support D-001. Two supporting artifacts check the public claim and the storage shape. Each is tied to a file, a line range, and a SHA-256 hash at the snapshot commit."
             meta={`Pinned to ${SNAPSHOT.short}`}
           />

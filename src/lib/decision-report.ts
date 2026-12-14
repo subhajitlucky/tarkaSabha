@@ -1,3 +1,4 @@
+import { approvalFreshnessLabel, type ApprovalFreshness } from './approval-revision'
 import { createHash } from 'node:crypto'
 
 export interface ReportDecision {
@@ -41,6 +42,7 @@ export interface ReportPin {
 }
 
 export interface ReportApproval {
+  freshness?: ApprovalFreshness
   role: string
   status: string
   note?: string | null
@@ -95,7 +97,7 @@ export function buildDecisionReport({
   lines.push('## Record', '')
   lines.push(`- **Workspace:** ${decision.workspace.name}`)
   lines.push(`- **Decision:** ${decision.title}`)
-  lines.push(`- **Status:** ${decision.status.replaceAll('_', ' ')}`)
+  lines.push(`- **Workflow status:** ${decision.status.replaceAll('_', ' ')}`)
   lines.push(`- **Impact:** ${decision.impact}`)
   lines.push(`- **Owner:** ${ownerName(decision.owner)}`)
   lines.push(
@@ -162,6 +164,7 @@ export function buildDecisionReport({
           iso(approval.decidedAt || approval.createdAt)
         }`
       )
+      if (approval.freshness) lines.push(`  - Coverage: ${approvalFreshnessLabel[approval.freshness]}`)
       if (approval.note?.trim()) lines.push(`  - Note: ${approval.note.trim()}`)
       if (approval.contentHash) lines.push(`  - Snapshot hash: \`${approval.contentHash}\``)
     })
@@ -174,7 +177,7 @@ export function buildDecisionReport({
     ''
   )
   lines.push(
-    'Approvals are recorded events, not cryptographic signatures. Each approval stores a SHA-256 snapshot hash of the decision and evidence it covered so a later change can be detected.',
+    'Approvals are recorded events, not cryptographic signatures. Current approval coverage is based on the reviewed decision and evidence revision. Stale and unverifiable events are shown for history only.',
     ''
   )
 

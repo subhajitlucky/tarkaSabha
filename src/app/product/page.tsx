@@ -84,7 +84,7 @@ const SURFACES = [
   {
     number: '02',
     title: 'Evidence ledger',
-    body: 'Every claim carries a source path, commit, quote, and where possible a SHA-256 hash. No unsourced confidence.',
+    body: 'Record a source path and quote, with a commit and SHA-256 hash where available. Manual decisions can start without evidence.',
     detail: 'Path · commit · quote · hash',
   },
   {
@@ -103,8 +103,8 @@ const SURFACES = [
 
 const STEPS = [
   ['Ingest', 'Repository, docs, commits, pull requests, and issues.'],
-  ['Extract', 'Find the decisions already embedded in the code.'],
-  ['Attach', 'Link each claim to a source coordinate and hash.'],
+  ['Extract', 'AI suggestions require citations to source snapshots.'],
+  ['Review', 'Check whether the cited evidence supports the suggestion.'],
   ['Publish', 'Generate a dossier that can travel without the chat.'],
 ]
 
@@ -121,7 +121,7 @@ export default function ProductPage() {
               The decision record is the product.
             </h1>
             <p className="mt-6 max-w-lg text-base leading-relaxed text-muted">
-              One place to capture what was decided, prove it with source evidence, record approvals, and publish a dossier.
+              One place to record decisions, review the evidence, capture approvals, and publish a dossier.
             </p>
             <div className="hero-actions mt-8">
               <Link href="/workspaces">

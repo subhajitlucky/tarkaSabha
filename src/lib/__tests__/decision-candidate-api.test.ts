@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { prismaMock, authMock } = vi.hoisted(() => ({
   prismaMock: {
-    decisionCandidate: { findUnique: vi.fn(), update: vi.fn() },
-    decision: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    decisionCandidate: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    decision: { create: vi.fn() },
+    $transaction: vi.fn(),
     evidence: { createMany: vi.fn() },
   },
   authMock: vi.fn(),
@@ -12,6 +13,9 @@ const { prismaMock, authMock } = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 vi.mock('@/auth', () => ({ auth: authMock }))
 
+vi.mock('@/lib/audit', () => ({ recordAuditEvent: vi.fn() }))
+
+import { recordAuditEvent } from '@/lib/audit'
 import { PATCH as reviewCandidate } from '@/app/api/decision-candidates/[id]/route'
 
 function patchCandidate(id: string, body: unknown) {
@@ -60,11 +64,12 @@ describe('PATCH /api/decision-candidates/[id]', () => {
       id: 'd1',
       title: candidate.title,
     })
-    prismaMock.decision.update.mockResolvedValue({ id: 'd1' })
+    prismaMock.$transaction.mockImplementation(async (work) => work(prismaMock))
+    prismaMock.decisionCandidate.updateMany.mockResolvedValue({ count: 1 })
     prismaMock.evidence.createMany.mockResolvedValue({ count: 1 })
     prismaMock.decisionCandidate.update.mockImplementation(({ data }) => ({
       id: 'c1',
-      status: data.status,
+      status: 'CONFIRMED',
       decisionId: data.decisionId ?? null,
     }))
   })
@@ -102,7 +107,6 @@ describe('PATCH /api/decision-candidates/[id]', () => {
       expect.objectContaining({
         where: { id: 'c1' },
         data: expect.objectContaining({
-          status: 'CONFIRMED',
           decisionId: 'd1',
         }),
       })
@@ -124,10 +128,9 @@ describe('PATCH /api/decision-candidates/[id]', () => {
     const res = await patchCandidate('c1', { status: 'REJECTED' })
 
     expect(res.status).toBe(200)
-    expect(prismaMock.decisionCandidate.update).toHaveBeenCalledWith({
-      where: { id: 'c1' },
+    expect(prismaMock.decisionCandidate.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', status: 'PENDING' },
       data: { status: 'REJECTED' },
-      select: { id: true, status: true, decisionId: true },
     })
     expect(prismaMock.decision.create).not.toHaveBeenCalled()
   })
@@ -155,5 +158,31 @@ describe('PATCH /api/decision-candidates/[id]', () => {
 
     expect(res.status).toBe(409)
     expect(prismaMock.decision.create).not.toHaveBeenCalled()
+  })
+
+  it.each(['CONFIRMED', 'REJECTED'])('returns a refreshable conflict when %s loses the claim', async (status) => {
+    prismaMock.decisionCandidate.updateMany.mockResolvedValueOnce({ count: 0 })
+
+    const res = await patchCandidate('c1', { status })
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/refresh/i) })
+    expect(prismaMock.decision.create).not.toHaveBeenCalled()
+    expect(prismaMock.evidence.createMany).not.toHaveBeenCalled()
+    expect(recordAuditEvent).not.toHaveBeenCalled()
+  })
+
+  it('does not link a decision or write an audit event after a failed evidence write', async () => {
+    prismaMock.evidence.createMany.mockRejectedValueOnce(new Error('Evidence write failed'))
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await patchCandidate('c1', { status: 'CONFIRMED' })
+      expect(res.status).toBe(500)
+      expect(prismaMock.$transaction).toHaveBeenCalledTimes(1)
+      expect(prismaMock.decisionCandidate.update).not.toHaveBeenCalled()
+      expect(recordAuditEvent).not.toHaveBeenCalled()
+    } finally {
+      errorLog.mockRestore()
+    }
   })
 })

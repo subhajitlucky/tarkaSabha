@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
+import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { buildWorkspaceInsights } from '@/lib/workspace-insights'
 import { getWorkspaceMembership } from '@/lib/workspaces'
 
@@ -28,11 +29,12 @@ export async function GET(
           title: true,
           status: true,
           impact: true,
-          debtScore: true,
+          summary: true,
+          ownerId: true,
           outcome: true,
           revisitAt: true,
-          evidence: { select: { status: true } },
-          approvals: { select: { status: true } },
+          evidence: { select: approvalEvidenceSelect },
+          approvals: { select: { status: true, contentHash: true } },
         },
       }),
       prisma.workspaceSource.findMany({
@@ -48,7 +50,10 @@ export async function GET(
 
     return NextResponse.json(
       buildWorkspaceInsights({
-        decisions,
+        decisions: decisions.map((decision) => {
+          const { debt, currentApprovals } = evaluateDecisionReview(decision)
+          return { ...decision, debtScore: debt.score, approvals: currentApprovals }
+        }),
         sources,
         now: new Date(),
       })

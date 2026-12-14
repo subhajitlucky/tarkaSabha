@@ -79,7 +79,7 @@ function LoginForm() {
 
           <div className="mt-10 space-y-4 border-t border-accent-line pt-5">
             {[
-              ['Source-backed evidence', 'Every claim carries a path, quote, and hash.'],
+              ['Source-backed evidence', 'Keep source paths and quotes with your decisions.'],
               ['Decision records', 'Ownership, trade-offs, pins, and approvals in one place.'],
               ['Shareable dossiers', 'A board-ready record with open questions called out.'],
             ].map(([title, body]) => (
