@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { recordAuditEvent } from '@/lib/audit'
+import { createVersionedArtifact } from '@/lib/artifact-version'
+import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { sha256 } from '@/lib/decision-report'
 import { buildWorkspaceDossier } from '@/lib/workspace-dossier'
 import { canEditDecisions, getWorkspaceMembership } from '@/lib/workspaces'
@@ -42,8 +44,7 @@ export async function POST(
             summary: true,
             status: true,
             impact: true,
-            debtScore: true,
-            debtRationale: true,
+            ownerId: true,
             revisitAt: true,
             outcome: true,
             outcomeSummary: true,
@@ -51,15 +52,7 @@ export async function POST(
             owner: { select: { name: true, email: true } },
             evidence: {
               orderBy: { createdAt: 'asc' },
-              select: {
-                kind: true,
-                source: true,
-                commit: true,
-                quote: true,
-                sha256: true,
-                status: true,
-                confidence: true,
-              },
+              select: approvalEvidenceSelect,
             },
             pins: {
               orderBy: { createdAt: 'asc' },
@@ -80,6 +73,7 @@ export async function POST(
                 role: true,
                 status: true,
                 note: true,
+                contentHash: true,
                 createdAt: true,
                 decidedAt: true,
                 actor: { select: { name: true, email: true } },
@@ -116,33 +110,48 @@ export async function POST(
 
     const content = buildWorkspaceDossier({
       workspace,
-      decisions: workspace.decisions,
+      decisions: workspace.decisions.map((decision) => {
+        const { approvals, debt } = evaluateDecisionReview(decision)
+        return { ...decision, approvals, debtScore: debt.score, debtRationale: debt.rationale }
+      }),
       sources: workspace.sources,
       generatedBy: session.user.name || session.user.email || null,
     })
 
-    const latest = await prisma.workspaceDossier.aggregate({
-      where: { workspaceId: id },
-      _max: { version: true },
-    })
-    const version = (latest._max.version ?? 0) + 1
+    const createdById = session.user.id
+    const dossier = await createVersionedArtifact(
+      async () => {
+        const latest = await prisma.workspaceDossier.aggregate({
+          where: { workspaceId: id },
+          _max: { version: true },
+        })
+        return latest._max.version
+      },
+      (version) =>
+        prisma.workspaceDossier.create({
+          data: {
+            workspaceId: id,
+            createdById,
+            version,
+            content,
+            contentHash: sha256(content),
+          },
+          select: {
+            id: true,
+            version: true,
+            status: true,
+            contentHash: true,
+            createdAt: true,
+          },
+        })
+    )
 
-    const dossier = await prisma.workspaceDossier.create({
-      data: {
-        workspaceId: id,
-        createdById: session.user.id,
-        version,
-        content,
-        contentHash: sha256(content),
-      },
-      select: {
-        id: true,
-        version: true,
-        status: true,
-        contentHash: true,
-        createdAt: true,
-      },
-    })
+    if (!dossier) {
+      return NextResponse.json(
+        { error: 'Another dossier was generated at the same time. Try again.', code: 'VERSION_CONFLICT' },
+        { status: 409 }
+      )
+    }
 
     await recordAuditEvent({
       workspaceId: id,

@@ -20,7 +20,6 @@ import {
   RoleBadge,
 } from '@/components/workspaces/badges'
 import { formatDate } from '@/components/workspaces/format'
-import { scoreDecisionDebt } from '@/lib/decision-debt'
 import {
   CONFIDENCES,
   DECISION_STATUSES,
@@ -32,7 +31,6 @@ import {
   canEditDecisions,
 } from '@/lib/workspace-roles'
 import {
-  ApprovalRecord,
   Chat,
   DecisionDetail,
   EvidenceRecord,
@@ -43,26 +41,6 @@ import {
 function ApprovalBadge({ status }: { status: string }) {
   const tone = status === 'APPROVED' ? 'success' : status === 'REJECTED' ? 'danger' : 'neutral'
   return <Badge tone={tone}>{status}</Badge>
-}
-
-function withDebt(
-  decision: DecisionDetail,
-  patch: Partial<DecisionDetail>
-): DecisionDetail {
-  const next = { ...decision, ...patch }
-  const debt = scoreDecisionDebt({
-    status: next.status,
-    impact: next.impact,
-    evidence: next.evidence,
-    approvals: next.approvals,
-  })
-
-  return {
-    ...next,
-    debtScore: debt.score,
-    debtRationale: debt.rationale,
-    scoredAt: new Date().toISOString(),
-  }
 }
 
 export default function DecisionPage() {
@@ -196,7 +174,14 @@ export default function DecisionPage() {
 
       setDecision((current) =>
         current
-          ? withDebt(current, { status: data.status, updatedAt: data.updatedAt })
+          ? {
+              ...current,
+              status: data.status,
+              updatedAt: data.updatedAt,
+              debtScore: data.debtScore,
+              debtRationale: data.debtRationale,
+              scoredAt: data.scoredAt,
+            }
           : current
       )
     } catch (error) {
@@ -226,6 +211,29 @@ export default function DecisionPage() {
       setKind('OTHER')
     } else {
       setKind(/\.(md|mdx|rst|txt|adoc)$/i.test(snapshot.path) ? 'DOC' : 'CODE')
+    }
+  }
+
+  const refreshReviewedDecision = async (decisionId: string, evidenceChanged = false) => {
+    // A failed refresh must not leave a usable approval token or display the
+    // previous revision's approval as current.
+    setDecision((current) => current?.id === decisionId ? {
+      ...current,
+      revision: null,
+      approvals: evidenceChanged
+        ? current.approvals.map((approval) => approval.freshness === 'CURRENT'
+          ? { ...approval, freshness: 'STALE' }
+          : approval)
+        : current.approvals,
+    } : current)
+    try {
+      const res = await fetch(`/api/decisions/${decisionId}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error('Could not refresh the decision.')
+      const data: DecisionDetail = await res.json()
+      setDecision((current) => current?.id === decisionId ? data : current)
+      setApprovalError('')
+    } catch {
+      setApprovalError('Reload this page before recording another review.')
     }
   }
 
@@ -260,10 +268,14 @@ export default function DecisionPage() {
 
       const created = data as EvidenceRecord
       setDecision((current) =>
-        current
-          ? withDebt(current, { evidence: [created, ...current.evidence] })
-          : current
+        current ? {
+          ...current,
+          evidence: [created, ...current.evidence],
+          debtScore: data.debtScore ?? current.debtScore,
+          debtRationale: data.debtRationale ?? current.debtRationale,
+        } : current
       )
+      await refreshReviewedDecision(decision.id, true)
       setSource('')
       setCommit('')
       setQuote('')
@@ -316,7 +328,7 @@ export default function DecisionPage() {
   }
 
   const recordApproval = async (status: 'APPROVED' | 'REJECTED') => {
-    if (!decision) return
+    if (!decision?.revision) return
     setRecordingApproval(status)
     setApprovalError('')
 
@@ -324,21 +336,25 @@ export default function DecisionPage() {
       const res = await fetch(`/api/decisions/${decision.id}/approvals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, note: approvalNote }),
+        body: JSON.stringify({ status, note: approvalNote, revision: decision.revision }),
       })
       const data = await res.json().catch(() => null)
 
       if (!res.ok) {
+        if (res.status === 409) {
+          setDecision((current) => current?.id === decision.id ? {
+            ...current,
+            revision: null,
+            approvals: current.approvals.map((approval) => approval.freshness === 'CURRENT'
+              ? { ...approval, freshness: 'STALE' }
+              : approval),
+          } : current)
+        }
         setApprovalError(data?.error || 'Could not record the approval.')
         return
       }
 
-      const created = data as ApprovalRecord
-      setDecision((current) =>
-        current
-          ? withDebt(current, { approvals: [created, ...current.approvals] })
-          : current
-      )
+      await refreshReviewedDecision(decision.id)
       setApprovalNote('')
     } catch (error) {
       console.error('Failed to record approval', error)
@@ -697,7 +713,7 @@ export default function DecisionPage() {
           {canEdit ? (
             <details className="border border-line bg-surface">
               <summary className="cursor-pointer list-none p-4">
-                <p className="eyebrow">Review state</p>
+                <p className="eyebrow">Workflow status</p>
                 <h2 className="mt-2 text-xl text-text">Move the decision</h2>
               </summary>
 
@@ -969,7 +985,7 @@ export default function DecisionPage() {
                     size="sm"
                     variant="primary"
                     onClick={() => recordApproval('APPROVED')}
-                    disabled={recordingApproval !== null}
+                    disabled={!decision.revision || addingEvidence || recordingApproval !== null}
                   >
                     {recordingApproval === 'APPROVED' ? 'Approving…' : 'Approve'}
                   </Button>
@@ -978,13 +994,13 @@ export default function DecisionPage() {
                     size="sm"
                     variant="danger"
                     onClick={() => recordApproval('REJECTED')}
-                    disabled={recordingApproval !== null}
+                    disabled={!decision.revision || addingEvidence || recordingApproval !== null}
                   >
                     {recordingApproval === 'REJECTED' ? 'Rejecting…' : 'Reject'}
                   </Button>
                 </div>
                 <p className="text-xs text-subtle">
-                  Records your role and a SHA-256 hash of the decision and evidence snapshot.
+                  Sign-off applies to the decision and evidence shown here. It does not change the workflow status.
                 </p>
                 {approvalError && (
                   <p role="alert" className="text-xs text-danger">
@@ -1005,6 +1021,10 @@ export default function DecisionPage() {
                         {approval.actor?.name || approval.actor?.email || 'Reviewer'}
                       </span>
                       <ApprovalBadge status={approval.status} />
+                      {approval.freshness === 'STALE' && <Badge tone="neutral">Stale</Badge>}
+                      {approval.freshness === 'UNVERIFIABLE' && (
+                        <Badge tone="neutral">Unverifiable revision</Badge>
+                      )}
                     </div>
                     <p className="font-mono text-xs uppercase tracking-[0.1em] text-subtle">
                       {approval.role}

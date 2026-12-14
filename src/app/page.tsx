@@ -44,7 +44,7 @@ export default function Home() {
 
             <div className="mt-12 grid max-w-lg grid-cols-1 gap-3 border-t border-line pt-5 sm:grid-cols-3 sm:gap-4">
               {[
-                ['Source-backed', 'Every claim has a source'],
+                ['Source-backed', 'AI suggestions require citations'],
                 ['Decision records', 'Trade-offs and ownership'],
                 ['Dossier-ready', 'Shareable and printable'],
               ].map(([title, body]) => (
@@ -84,7 +84,7 @@ export default function Home() {
               {[
                 ['01', 'Ingest sources', 'Repositories, docs, commits, pull requests, and issues.'],
                 ['02', 'Extract decisions', 'Find and structure the choices already made.'],
-                ['03', 'Verify with evidence', 'Link every claim to source material and a hash.'],
+                ['03', 'Verify with evidence', 'Review whether the cited source supports the claim.'],
                 ['04', 'Generate dossier', 'Produce a board-ready report with open questions.'],
               ].map(([number, title, body]) => (
                 <div key={number} className="border border-line bg-surface p-5">
@@ -96,9 +96,9 @@ export default function Home() {
             </div>
           </div>
           <p className="mt-8 max-w-3xl border-l-2 border-accent pl-4 text-sm leading-relaxed text-muted">
-            The model proposes candidates. Every candidate needs a snapshot citation; unknown
-            sources and uncited candidates are dropped. A human confirms or rejects each one
-            before it enters the record.
+            AI suggestions need a citation to a known source snapshot. A reviewer checks whether
+            the evidence supports the claim before confirming it. Manually created decisions
+            can start without evidence.
           </p>
         </div>
       </section>
@@ -122,7 +122,7 @@ export default function Home() {
           <div className="mt-8 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {[
               ['01', 'Decision record', 'The choice, owner, impact, and review state in one place.', 'Owner · impact · status'],
-              ['02', 'Evidence ledger', 'Every claim points to a path, commit, quote, and where possible a hash.', '4 sources attached'],
+              ['02', 'Evidence ledger', 'Record source paths and quotes, with commits and hashes where available.', '4 sources attached'],
               ['03', 'Approval trail', 'Who signed off, on which snapshot, and what evidence they covered.', '1 approval'],
               ['04', 'Diligence dossier', 'A versioned record that can travel to the IC without the chat.', 'v1 · expiring share'],
             ].map(([number, title, body, detail]) => (
@@ -183,7 +183,7 @@ export default function Home() {
                 ))}
               </div>
               <p className="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-subtle">
-                Every claim carries a path, quote, and hash.
+                Review the sources attached to this sample decision.
               </p>
             </Card>
           </div>

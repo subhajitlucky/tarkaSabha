@@ -8,7 +8,7 @@ const decision = {
   status: 'IN_REVIEW',
   impact: 'CRITICAL',
   debtScore: 42,
-  debtRationale: 'Only one evidence item (+25)\nNo approval recorded (+20)',
+  debtRationale: 'Only one evidence item (+25)\nNo review on the current revision (+20)',
   revisitAt: new Date('2027-01-15T00:00:00.000Z'),
   outcome: 'VALIDATED',
   outcomeSummary: 'The control held in production.',
@@ -71,7 +71,7 @@ describe('buildDecisionReport', () => {
     expect(report).toContain('- **Outcome:** VALIDATED')
     expect(report).toContain('- **Outcome summary:** The control held in production.')
     expect(report).toContain('- **Revisit:** 2027-01-15T00:00:00.000Z')
-    expect(report).toContain('Only one evidence item (+25); No approval recorded (+20)')
+    expect(report).toContain('Only one evidence item (+25); No review on the current revision (+20)')
     expect(report).toContain('src/auth/session.ts:42')
     expect(report).toContain('> Sessions are validated on every request.')
     expect(report).toContain('## Decision pins')

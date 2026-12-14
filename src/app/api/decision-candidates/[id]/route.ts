@@ -12,6 +12,13 @@ import {
   optionalText,
 } from '@/lib/workspaces'
 
+function candidateConflict() {
+  return NextResponse.json(
+    { error: 'This candidate has already been reviewed. Refresh to see the latest outcome.' },
+    { status: 409 }
+  )
+}
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -22,6 +29,8 @@ export async function PATCH(
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    const actorId = session.user.id
 
     const candidate = await prisma.decisionCandidate.findUnique({
       where: { id },
@@ -38,7 +47,7 @@ export async function PATCH(
         workspace: {
           select: {
             memberships: {
-              where: { userId: session.user.id },
+              where: { userId: actorId },
               select: { role: true },
             },
           },
@@ -75,10 +84,7 @@ export async function PATCH(
     }
 
     if (candidate.status !== 'PENDING') {
-      return NextResponse.json(
-        { error: 'This candidate has already been reviewed' },
-        { status: 409 }
-      )
+      return candidateConflict()
     }
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
@@ -94,22 +100,25 @@ export async function PATCH(
     }
 
     if (body.status === 'REJECTED') {
-      const rejected = await prisma.decisionCandidate.update({
-        where: { id },
+      const rejected = await prisma.decisionCandidate.updateMany({
+        where: { id, status: 'PENDING' },
         data: { status: 'REJECTED' },
-        select: { id: true, status: true, decisionId: true },
       })
+      if (rejected.count !== 1) return candidateConflict()
 
       await recordAuditEvent({
         workspaceId: candidate.workspaceId,
-        actorId: session.user.id,
+        actorId,
         action: 'candidate.rejected',
         entityType: 'DecisionCandidate',
         entityId: id,
         summary: 'Rejected a candidate decision.',
       })
 
-      return NextResponse.json({ candidate: rejected, decision: null })
+      return NextResponse.json({
+        candidate: { id, status: 'REJECTED', decisionId: null },
+        decision: null,
+      })
     }
 
     const title =
@@ -149,19 +158,6 @@ export async function PATCH(
     const summary =
       [context, proposal].filter(Boolean).join('\n\n').slice(0, MAX_DECISION_SUMMARY) || null
 
-    const decision = await prisma.decision.create({
-      data: {
-        workspaceId: candidate.workspaceId,
-        title,
-        summary,
-        status: 'DRAFT',
-        impact: 'MEDIUM',
-        createdById: session.user.id,
-        ownerId: session.user.id,
-      },
-      select: { id: true, title: true },
-    })
-
     const evidenceRows = candidate.evidence.map((entry) => {
       const snapshot = entry.snapshot
       const kind =
@@ -174,7 +170,6 @@ export async function PATCH(
             : 'OTHER'
 
       return {
-        decisionId: decision.id,
         snapshotId: snapshot.id,
         kind,
         source: snapshot.path,
@@ -187,15 +182,6 @@ export async function PATCH(
       }
     })
 
-    try {
-      if (evidenceRows.length > 0) {
-        await prisma.evidence.createMany({ data: evidenceRows })
-      }
-    } catch (error) {
-      await prisma.decision.delete({ where: { id: decision.id } }).catch(() => undefined)
-      throw error
-    }
-
     const debt = scoreDecisionDebt({
       status: 'DRAFT',
       impact: 'MEDIUM',
@@ -203,32 +189,50 @@ export async function PATCH(
       approvals: [],
     })
 
-    await prisma.decision.update({
-      where: { id: decision.id },
-      data: {
-        debtScore: debt.score,
-        debtRationale: debt.rationale,
-        scoredAt: new Date(),
-      },
-    })
+    const reviewed = await prisma.$transaction(async (tx) => {
+      // A conditional update claims the row before creating any dependent records.
+      // PostgreSQL rechecks the predicate after waiting on a competing review.
+      const claimed = await tx.decisionCandidate.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: 'CONFIRMED' },
+      })
+      if (claimed.count !== 1) return null
 
-    const updated = await prisma.decisionCandidate.update({
-      where: { id },
-      data: {
-        status: 'CONFIRMED',
-        decisionId: decision.id,
-        title,
-        context,
-        proposal,
-        rationale,
-      },
-      select: { id: true, status: true, decisionId: true },
+      const decision = await tx.decision.create({
+        data: {
+          workspaceId: candidate.workspaceId,
+          title,
+          summary,
+          status: 'DRAFT',
+          impact: 'MEDIUM',
+          createdById: actorId,
+          ownerId: actorId,
+          debtScore: debt.score,
+          debtRationale: debt.rationale,
+          scoredAt: new Date(),
+        },
+        select: { id: true, title: true, debtScore: true, debtRationale: true, scoredAt: true },
+      })
+
+      if (evidenceRows.length > 0) {
+        await tx.evidence.createMany({
+          data: evidenceRows.map((entry) => ({ ...entry, decisionId: decision.id })),
+        })
+      }
+
+      const updated = await tx.decisionCandidate.update({
+        where: { id },
+        data: { decisionId: decision.id, title, context, proposal, rationale },
+        select: { id: true, status: true, decisionId: true },
+      })
+      return { candidate: updated, decision }
     })
+    if (!reviewed) return candidateConflict()
 
     await recordAuditEvent({
       workspaceId: candidate.workspaceId,
-      actorId: session.user.id,
-      decisionId: decision.id,
+      actorId,
+      decisionId: reviewed.decision.id,
       action: 'candidate.confirmed',
       entityType: 'DecisionCandidate',
       entityId: id,
@@ -237,13 +241,7 @@ export async function PATCH(
     })
 
     return NextResponse.json({
-      candidate: updated,
-      decision: {
-        ...decision,
-        debtScore: debt.score,
-        debtRationale: debt.rationale,
-        scoredAt: new Date(),
-      },
+      ...reviewed,
       evidenceCount: evidenceRows.length,
     })
   } catch (error) {

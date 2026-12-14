@@ -1,3 +1,4 @@
+import { approvalFreshnessLabel, type ApprovalFreshness } from './approval-revision'
 import { debtLevel } from './decision-debt'
 
 export interface DossierWorkspace {
@@ -38,6 +39,7 @@ export interface DossierPin {
 }
 
 export interface DossierApproval {
+  freshness?: ApprovalFreshness
   role: string
   status: string
   note?: string | null
@@ -189,7 +191,7 @@ export function buildWorkspaceDossier({
   } else {
     decisions.forEach((decision, index) => {
       lines.push(`### D-${String(index + 1).padStart(2, '0')}. ${decision.title}`, '')
-      lines.push(`- **Status:** ${decision.status}`)
+      lines.push(`- **Workflow status:** ${decision.status}`)
       lines.push(`- **Impact:** ${decision.impact}`)
       lines.push(`- **Owner:** ${ownerName(decision.owner)}`)
       lines.push(
@@ -251,6 +253,7 @@ export function buildWorkspaceDossier({
               approval.decidedAt || approval.createdAt
             )}`
           )
+          if (approval.freshness) lines.push(`  - Coverage: ${approvalFreshnessLabel[approval.freshness]}`)
           if (approval.note) lines.push(`  - Note: ${approval.note}`)
         })
         lines.push('')
@@ -293,8 +296,8 @@ export function buildWorkspaceDossier({
         )
       }
     }
-    if (decision.approvals.length === 0) {
-      openItems.push(`**${decision.title}** has no approval recorded.`)
+    if (!decision.approvals.some((row) => row.freshness === 'CURRENT')) {
+      openItems.push(`**${decision.title}** has no review for its current revision.`)
     }
     if (
       decision.revisitAt &&

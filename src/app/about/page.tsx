@@ -9,7 +9,7 @@ const SECTIONS = [
   },
   {
     heading: 'Evidence with coordinates',
-    body: 'Every claim carries a source path, commit, quote, and hash. Unsupported and disputed claims stay visible.',
+    body: 'AI suggestions require citations, and reviewers decide whether the evidence supports each claim. Manual decisions may have no evidence yet; gaps and disputes stay visible.',
   },
   {
     heading: 'Debt, pins, and approvals',

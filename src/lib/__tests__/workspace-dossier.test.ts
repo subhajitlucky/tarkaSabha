@@ -14,7 +14,7 @@ const decisions = [
     status: 'IN_REVIEW',
     impact: 'HIGH',
     debtScore: 65,
-    debtRationale: 'Only one evidence item (+25)\nNo approval recorded (+20)',
+    debtRationale: 'Only one evidence item (+25)\nNo review on the current revision (+20)',
     owner: { name: 'Asha Rao', email: 'asha@example.com' },
     updatedAt: new Date('2026-10-21T12:00:00.000Z'),
     evidence: [

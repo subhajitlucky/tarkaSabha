@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { recordAuditEvent } from '@/lib/audit'
+import { evaluateDecisionReview } from '@/lib/approval-revision'
 import { recalculateDecisionDebt } from '@/lib/decision-debt-server'
 import {
   DECISION_IMPACTS,
@@ -56,6 +57,7 @@ export async function GET(
         updatedAt: true,
         workspace: { select: { id: true, name: true } },
         reviewRoom: { select: { id: true, title: true } },
+        ownerId: true,
         owner: { select: { name: true, email: true } },
         createdBy: { select: { name: true, email: true } },
         evidence: {
@@ -127,7 +129,15 @@ export async function GET(
       return NextResponse.json({ error: 'Decision not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ ...decision, role: membership.role })
+    const { revision, approvals, debt } = evaluateDecisionReview(decision)
+    return NextResponse.json({
+      ...decision,
+      revision,
+      approvals,
+      debtScore: debt.score,
+      debtRationale: debt.rationale,
+      role: membership.role,
+    })
   } catch (error) {
     console.error('Error fetching decision:', error)
     return NextResponse.json({ error: 'Failed to fetch decision' }, { status: 500 })
@@ -347,7 +357,8 @@ export async function PUT(
     })
 
     const debt =
-      data.status !== undefined || data.impact !== undefined
+      data.status !== undefined || data.impact !== undefined || data.title !== undefined ||
+      data.summary !== undefined || data.ownerId !== undefined
         ? await recalculateDecisionDebt(id)
         : null
 

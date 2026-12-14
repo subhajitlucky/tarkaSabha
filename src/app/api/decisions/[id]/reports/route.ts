@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { recordAuditEvent } from '@/lib/audit'
+import { createVersionedArtifact } from '@/lib/artifact-version'
+import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { buildDecisionReport, sha256 } from '@/lib/decision-report'
 import {
   canEditDecisions,
@@ -39,8 +41,7 @@ export async function POST(
         summary: true,
         status: true,
         impact: true,
-        debtScore: true,
-        debtRationale: true,
+        ownerId: true,
         revisitAt: true,
         outcome: true,
         outcomeSummary: true,
@@ -50,15 +51,7 @@ export async function POST(
         owner: { select: { name: true, email: true } },
         evidence: {
           orderBy: { createdAt: 'asc' },
-          select: {
-            kind: true,
-            source: true,
-            commit: true,
-            quote: true,
-            sha256: true,
-            status: true,
-            confidence: true,
-          },
+          select: approvalEvidenceSelect,
         },
         approvals: {
           orderBy: { createdAt: 'asc' },
@@ -101,6 +94,7 @@ export async function POST(
       )
     }
 
+    const { approvals, debt } = evaluateDecisionReview(decision)
     const content = buildDecisionReport({
       decision: {
         id: decision.id,
@@ -108,8 +102,8 @@ export async function POST(
         summary: decision.summary,
         status: decision.status,
         impact: decision.impact,
-        debtScore: decision.debtScore,
-        debtRationale: decision.debtRationale,
+        debtScore: debt.score,
+        debtRationale: debt.rationale,
         revisitAt: decision.revisitAt,
         outcome: decision.outcome,
         outcomeSummary: decision.outcomeSummary,
@@ -119,34 +113,45 @@ export async function POST(
         workspace: decision.workspace,
       },
       evidence: decision.evidence,
-      approvals: decision.approvals,
+      approvals,
       pins: decision.pins,
     })
 
-    const latest = await prisma.report.aggregate({
-      where: { decisionId: id },
-      _max: { version: true },
-    })
-    const version = (latest._max.version ?? 0) + 1
+    const report = await createVersionedArtifact(
+      async () => {
+        const latest = await prisma.report.aggregate({
+          where: { decisionId: id },
+          _max: { version: true },
+        })
+        return latest._max.version
+      },
+      (version) =>
+        prisma.report.create({
+          data: {
+            decisionId: id,
+            version,
+            status: 'DRAFT',
+            content,
+            contentHash: sha256(content),
+          },
+          select: {
+            id: true,
+            version: true,
+            status: true,
+            content: true,
+            contentHash: true,
+            createdAt: true,
+            publishedAt: true,
+          },
+        })
+    )
 
-    const report = await prisma.report.create({
-      data: {
-        decisionId: id,
-        version,
-        status: 'DRAFT',
-        content,
-        contentHash: sha256(content),
-      },
-      select: {
-        id: true,
-        version: true,
-        status: true,
-        content: true,
-        contentHash: true,
-        createdAt: true,
-        publishedAt: true,
-      },
-    })
+    if (!report) {
+      return NextResponse.json(
+        { error: 'Another report was generated at the same time. Try again.', code: 'VERSION_CONFLICT' },
+        { status: 409 }
+      )
+    }
 
     await recordAuditEvent({
       workspaceId: membership.workspaceId,

@@ -8,7 +8,8 @@ The original multi-agent council is still here as an optional **review room** in
 
 - The model proposes candidates from bounded snapshots. It does not make the decision.
 - Every candidate needs at least one cited snapshot. Unknown source IDs and uncited candidates are dropped.
-- A human confirms or rejects each candidate before it enters the decision record.
+- A reviewer checks whether the cited evidence supports the claim, then confirms or rejects the candidate. A matching quote alone does not prove the claim.
+- Manually created decisions can start without evidence.
 - The workspace cannot prove runtime behavior, hosted platform settings, or code that was not ingested.
 - Decision debt is a prioritization heuristic, not a validated risk rating.
 

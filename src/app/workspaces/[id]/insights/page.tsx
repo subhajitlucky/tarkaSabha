@@ -244,7 +244,7 @@ export default function InsightsPage() {
                   <dd className="text-text">{insights.totalEvidence}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">Approvals</dt>
+                  <dt className="text-muted">Current revision reviews</dt>
                   <dd className="text-text">{insights.totalApprovals}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -252,7 +252,7 @@ export default function InsightsPage() {
                   <dd className="text-text">{insights.decisionsWithoutEvidence}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-muted">No approval</dt>
+                  <dt className="text-muted">No current review</dt>
                   <dd className="text-text">{insights.decisionsWithoutApproval}</dd>
                 </div>
               </dl>
