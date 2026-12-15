@@ -10,7 +10,7 @@ export function githubEvidenceSummary(
     throw new Error('Expected a GitHub owner/repository and full lowercase commit SHA')
   }
   if (candidate.target.revision !== commit) throw new Error('Candidate revision does not match the checked-out commit')
-  if (runId !== undefined && !/^[0-9]{1,25}$/.test(runId)) throw new Error('Invalid workflow run ID')
+  if (runId !== undefined && (runId.trim() !== runId || !/^[0-9]{1,25}$/.test(runId))) throw new Error('Invalid workflow run ID')
   const origin = 'https://github.com/' + repo
   const reportKey = (report: EvalReport) => [report.target.id + '@' + report.target.revision, report.runId].join(' / ')
   const lines = [

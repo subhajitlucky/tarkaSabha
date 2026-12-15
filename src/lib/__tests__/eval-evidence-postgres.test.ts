@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@/generated/prisma/client'
+import { verifyReleaseDossier } from '@/lib/eval-dossier'
 import { approvalFreshness, evaluateDecisionReview } from '@/lib/approval-revision'
 import candidate from '../../../benchmarks/ai-release-review/candidate.json'
 import baseline from '../../../benchmarks/ai-release-review/baseline.json'
@@ -13,6 +14,7 @@ vi.mock('@/auth', () => ({ auth: state.auth }))
 import { POST } from '@/app/api/decisions/[id]/eval-evidence/route'
 import { POST as approve } from '@/app/api/decisions/[id]/approvals/route'
 import { GET } from '@/app/api/decisions/[id]/eval-evidence/[evidenceId]/route'
+import { GET as downloadDossier } from '@/app/api/decisions/[id]/release-dossier/[approvalId]/route'
 
 const url = process.env.TARKA_TEST_DATABASE_URL
 const raw = JSON.stringify(baseline, null, 2) + '\n'
@@ -98,6 +100,18 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
       expect(recorded.note).toContain(refreshed.evidence[0].sha256)
       expect(recorded.note).toContain('The expired-return case regressed.')
       expect((await db.decision.findUniqueOrThrow({ where: { id: decision.id } })).status).toBe('DRAFT')
+      const dossier = () => downloadDossier(new Request('http://localhost/dossier'), {
+        params: Promise.resolve({ id: decision.id, approvalId: recorded.id }),
+      })
+      const downloaded = await dossier()
+      expect(downloaded.status).toBe(200)
+      expect(verifyReleaseDossier(await downloaded.json())).toMatchObject({
+        verdict: 'HOLD', currentAtExport: true, counts: { regression: 1 },
+      })
+      await db.decision.update({ where: { id: decision.id }, data: { title: 'Revised release plan' } })
+      expect(verifyReleaseDossier(await (await dossier()).json())).toMatchObject({ currentAtExport: false })
+      state.auth.mockResolvedValueOnce(null)
+      expect((await dossier()).status).toBe(401)
     } finally {
       await db.workspace.delete({ where: { id: workspace.id } })
       await db.user.delete({ where: { id: user.id } })

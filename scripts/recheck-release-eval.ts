@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, open, rename, unlink } from 'node:fs/promises'
 import { evaluateReleaseGates, readReleasePolicy } from '../src/lib/eval-gates'
-import { readReplay, runEval } from '../src/lib/eval-runner'
+import { LITERAL_EVALUATOR, readReplay, runEval } from '../src/lib/eval-runner'
 import { decodeEvalSuite, evalObject, SUITE_MAX_BYTES } from '../src/lib/eval-suite'
 import { readWatchState, updateWatchState, watchKey } from '../src/lib/eval-watch'
 import { readLocalJson, writeNewJson } from './eval-files'
@@ -40,7 +40,7 @@ async function main() {
     const { target, respond } = mode === 'local' ? makeLocalProvider(targetData) : readReplay(targetData, suite)
     // Fail before querying the provider if the tracked suite or target changed.
     const preflight = evaluateReleaseGates(suite, baseline.report, {
-      ...baseline.report, target, cases: [],
+      ...baseline.report, target, evaluator: LITERAL_EVALUATOR, cases: [],
     }, policy)
     if (!preflight.ok) throw new Error(preflight.reason)
 
