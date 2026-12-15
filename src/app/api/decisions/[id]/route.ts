@@ -87,6 +87,7 @@ export async function GET(
             status: true,
             note: true,
             contentHash: true,
+            releaseReview: true,
             createdAt: true,
             decidedAt: true,
             actor: { select: { name: true, email: true } },

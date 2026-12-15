@@ -334,6 +334,7 @@ export interface DecisionPinRecord {
 }
 
 export interface ApprovalRecord {
+  releaseReview?: unknown
   freshness: 'CURRENT' | 'STALE' | 'UNVERIFIABLE'
   id: string
   role: string

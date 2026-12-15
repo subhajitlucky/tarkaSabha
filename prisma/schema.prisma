@@ -488,6 +488,7 @@ model Approval {
   note       String?
   /// SHA-256 of the decision/evidence snapshot this approval covers.
   contentHash String?
+  releaseReview Json?
   createdAt  DateTime  @default(now())
   decidedAt  DateTime?
   decision   Decision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)

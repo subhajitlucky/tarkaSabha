@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { compareEvalReports } from '@/lib/eval-comparison'
+import type { ReleaseReview } from '@/lib/eval-dossier'
 import { parseEvalReport } from '@/lib/eval-report'
 import { recordAuditEvent } from '@/lib/audit'
 import { approvalEvidenceSelect, approvalFreshness, approvalRevision, isApprovalRevision } from '@/lib/approval-revision'
@@ -91,6 +92,7 @@ export async function POST(
     }
 
     let recordedNote = note ?? null
+    let releaseReview: ReleaseReview | undefined
     if (body.releaseReview !== undefined) {
       const review = body.releaseReview as { baselineId?: unknown; candidateId?: unknown } | null
       const beforeId = review?.baselineId
@@ -121,6 +123,12 @@ export async function POST(
       if (!comparison.ok) return NextResponse.json({ error: comparison.reason }, { status: 422 })
 
       const verdict = body.status === 'APPROVED' ? 'SHIP' : 'HOLD'
+      releaseReview = {
+        verdict,
+        reason: note.trim(),
+        baseline: { id: beforeId, sha256: baselineEvidence.sha256 },
+        candidate: { id: afterId, sha256: candidateEvidence.sha256 },
+      }
       recordedNote = [
         'AI release verdict: ' + verdict,
         'Baseline revision: ' + baseline.report.target.revision,
@@ -142,6 +150,7 @@ export async function POST(
         status: body.status,
         note: recordedNote,
         contentHash,
+        ...(releaseReview ? { releaseReview } : {}),
         decidedAt,
       },
       select: {

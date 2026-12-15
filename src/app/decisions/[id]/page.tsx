@@ -1100,6 +1100,11 @@ export default function DecisionPage() {
                     {approval.note && (
                       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{approval.note}</p>
                     )}
+                    {Boolean(approval.releaseReview) && (
+                      <a className="inline-block text-xs text-accent hover:underline" href={`/api/decisions/${decision.id}/release-dossier/${approval.id}`}>
+                        Download release dossier
+                      </a>
+                    )}
                     {approval.contentHash && (
                       <p
                         className="break-all font-mono text-[0.65rem] text-subtle"
