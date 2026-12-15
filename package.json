@@ -18,7 +18,8 @@
     "eval:validate": "node --import tsx scripts/validate-eval-report.ts",
     "eval:compare": "node --import tsx scripts/compare-eval-reports.ts",
     "eval:suite": "node --import tsx scripts/eval-suite.ts",
-    "eval:run": "node --import tsx scripts/run-release-eval.ts"
+    "eval:run": "node --import tsx scripts/run-release-eval.ts",
+    "eval:gate": "node --import tsx scripts/check-release-gates.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
