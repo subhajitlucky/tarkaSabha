@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClasses } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ProductPreview } from '@/components/marketing/ProductPreview'
 
@@ -27,7 +27,7 @@ export default function Home() {
               <span className="text-accent">More evidence.</span>
             </h1>
             <p className="mt-6 max-w-lg text-base leading-relaxed text-muted">
-              Decision evidence for software M&A.
+              Review software audit findings, record what your team recommends, and show the evidence behind it.
             </p>
             <div className="hero-actions mt-8">
               <Link href="/workspaces">
@@ -35,10 +35,8 @@ export default function Home() {
                   Open a workspace
                 </Button>
               </Link>
-              <Link href="/diligence">
-                <Button variant="secondary" size="lg">
-                  View sample dossier
-                </Button>
+              <Link href="/product" className={buttonClasses({ size: 'lg' })}>
+                How it works
               </Link>
             </div>
 
@@ -71,7 +69,7 @@ export default function Home() {
                 Technical diligence that reads like a financial document.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted">
-                Ingest the codebase and docs, capture the decisions already made, and publish an evidence-backed dossier.
+                Bring findings and relevant code or documents. Review what the evidence supports, then share the recommendation and open questions.
               </p>
               <Link href="/diligence" className="mt-6 inline-block">
                 <Button variant="secondary" size="sm">
@@ -82,8 +80,8 @@ export default function Home() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               {[
-                ['01', 'Ingest sources', 'Repositories, docs, commits, pull requests, and issues.'],
-                ['02', 'Extract decisions', 'Find and structure the choices already made.'],
+                ['01', 'Bring your findings', 'Attach audit findings and relevant repository or document snapshots.'],
+                ['02', 'Organize the evidence', 'Group findings around the decision you need to make.'],
                 ['03', 'Verify with evidence', 'Review whether the cited source supports the claim.'],
                 ['04', 'Generate dossier', 'Produce a board-ready report with open questions.'],
               ].map(([number, title, body]) => (
@@ -114,7 +112,7 @@ export default function Home() {
             </div>
             <Link href="/product">
               <Button variant="secondary" size="sm">
-                See the product
+                How it works
               </Button>
             </Link>
           </div>

@@ -10,7 +10,7 @@ import { Button } from './ui/Button'
 import { cx } from './ui/cx'
 
 const PUBLIC_LINKS = [
-  { href: '/product', label: 'Product' },
+  { href: '/product', label: 'How it works' },
   { href: '/benchmark', label: 'Benchmark' },
   { href: '/diligence', label: 'Diligence' },
   { href: '/security', label: 'Security' },

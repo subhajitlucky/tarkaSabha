@@ -1,76 +1,46 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClasses } from '@/components/ui/Button'
 import { Card, Rule } from '@/components/ui/Card'
 
 export const metadata: Metadata = {
-  title: 'Product — Tarka Sabha',
+  title: 'How it works | Tarka Sabha',
   description:
-    'A decision evidence workspace for technical M&A: decision records, source coordinates, approval trails, and versioned diligence dossiers.',
+    'See how a buyer’s technical team turns software audit findings into a documented acquisition recommendation.',
 }
 
-function RecordPreview() {
+function AcquisitionExample() {
   return (
-    <div className="relative border border-[#dce5e0] bg-white text-[#101714] shadow-[0_30px_90px_-44px_rgba(20,35,28,0.38)]">
-      <div className="flex items-center justify-between gap-3 border-b border-[#e3eae6] px-4 py-3">
-        <span className="font-mono text-[0.55rem] uppercase tracking-[0.14em] text-[#65716b]">
-          Decision record
-        </span>
-        <span className="font-mono text-[0.55rem] text-[#7d8983]">SAMPLE · D-001 · VERIFIED</span>
-      </div>
-
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="border border-[#b7d4c8] bg-[#e8f2ed] px-1.5 py-0.5 font-mono text-[0.45rem] uppercase tracking-[0.1em] text-[#0f5b43]">
-            Security
-          </span>
-          <span className="border border-[#dce5e0] px-1.5 py-0.5 font-mono text-[0.45rem] uppercase tracking-[0.1em] text-[#65716b]">
-            High impact
-          </span>
-          <span className="border border-[#dce5e0] px-1.5 py-0.5 font-mono text-[0.45rem] uppercase tracking-[0.1em] text-[#65716b]">
-            Approved
-          </span>
+    <Card className="p-5 sm:p-7">
+      <p className="eyebrow">Fictional acquisition example</p>
+      <h2 className="mt-3 text-2xl leading-tight text-text">
+        A pharma company wants to buy a smaller company.
+      </h2>
+      <p className="mt-3 text-sm leading-relaxed text-muted">
+        The buyer’s engineers review the seller’s inventory software. They find a backup configuration,
+        but no record showing that a backup was successfully restored.
+      </p>
+      <dl className="mt-5 divide-y divide-line border-y border-line text-sm">
+        <div className="py-3">
+          <dt className="font-semibold text-text">What goes in</dt>
+          <dd className="mt-1 leading-relaxed text-muted">
+            The engineers add the finding, relevant repository excerpts and the missing restore evidence.
+          </dd>
         </div>
-
-        <h2 className="mt-3 max-w-md font-display text-2xl leading-tight">
-          Provider API keys are encrypted at rest with AES-256-GCM.
-        </h2>
-        <p className="mt-2 max-w-md text-xs leading-relaxed text-[#65716b]">
-          The implementation is materially better than plaintext. The master-key lifecycle is
-          still an open question for the deal team.
-        </p>
-
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[
-            ['Evidence', '4'],
-            ['Approvals', '1'],
-            ['Debt', '24'],
-          ].map(([label, value]) => (
-            <div key={label} className="border border-[#e3eae6] p-2">
-              <p className="font-mono text-[0.45rem] uppercase tracking-[0.1em] text-[#7d8983]">
-                {label}
-              </p>
-              <p className="mt-1 text-lg leading-none">{value}</p>
-            </div>
-          ))}
+        <div className="py-3">
+          <dt className="font-semibold text-text">What the buyer’s team decides</dt>
+          <dd className="mt-1 leading-relaxed text-muted">
+            “Pause the deal until the seller demonstrates a successful restore.”
+          </dd>
         </div>
-
-        <div className="mt-4 border-l-2 border-[#0f5b43] pl-3">
-          <p className="font-mono text-[0.45rem] uppercase tracking-[0.1em] text-[#7d8983]">
-            Source coordinate
-          </p>
-          <p className="mt-1 font-mono text-[0.58rem] text-[#101714]">src/lib/crypto.ts</p>
-          <p className="mt-1 text-[0.65rem] leading-relaxed text-[#65716b]">
-            “AES-256-GCM with random salt and IV; versioned ciphertext format.”
-          </p>
+        <div className="py-3">
+          <dt className="font-semibold text-text">What comes out</dt>
+          <dd className="mt-1 leading-relaxed text-muted">
+            A shareable report with the recommendation, supporting evidence, reviewer sign-offs, and what’s still open.
+          </dd>
         </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e3eae6] pt-3 font-mono text-[0.48rem] uppercase tracking-[0.08em] text-[#7d8983]">
-          <span>Owner · Asha Rao</span>
-          <span>Hash · e8706d4f…</span>
-        </div>
-      </div>
-    </div>
+      </dl>
+    </Card>
   )
 }
 
@@ -102,10 +72,10 @@ const SURFACES = [
 ]
 
 const STEPS = [
-  ['Ingest', 'Repository, docs, commits, pull requests, and issues.'],
-  ['Extract', 'AI suggestions require citations to source snapshots.'],
-  ['Review', 'Check whether the cited evidence supports the suggestion.'],
-  ['Publish', 'Generate a dossier that can travel without the chat.'],
+  ['Bring the evidence', 'Add audit findings, test results, and relevant repository or document snapshots.'],
+  ['Review it', 'Check whether each source supports the finding. AI can suggest items from the material provided, but a person reviews them.'],
+  ['Record the recommendation', 'Document what the team recommends, why, who signed off, and what still needs checking.'],
+  ['Share the report', 'Generate a versioned dossier for the buyer’s decision-makers.'],
 ]
 
 export default function ProductPage() {
@@ -115,24 +85,25 @@ export default function ProductPage() {
         <div className="relative mx-auto grid max-w-[88rem] gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-14 lg:px-10 lg:py-24">
           <div className="rise">
             <p className="font-mono text-[0.62rem] uppercase tracking-[0.2em] text-accent">
-              The product
+              How it works
             </p>
             <h1 className="mt-5 max-w-xl text-[3.3rem] leading-[0.94] tracking-[-0.045em] text-text sm:text-7xl">
-              The decision record is the product.
+              Turn software audit findings into a deal recommendation.
             </h1>
             <p className="mt-6 max-w-lg text-base leading-relaxed text-muted">
-              One place to record decisions, review the evidence, capture approvals, and publish a dossier.
+              When you’re buying a company, your engineers review its software. Tarka Sabha gives
+              them one place to record what they found, what they recommend, and why.
+            </p>
+            <p className="mt-4 max-w-lg border-l-2 border-accent pl-4 text-sm leading-relaxed text-muted">
+              Tarka Sabha does not audit the whole codebase, certify that software is safe,
+              or decide whether you should buy the company.
             </p>
             <div className="hero-actions mt-8">
-              <Link href="/workspaces">
-                <Button variant="primary" size="lg">
-                  Open a workspace
-                </Button>
+              <Link href="/workspaces" className={buttonClasses({ variant: 'primary', size: 'lg' })}>
+                Start a review
               </Link>
-              <Link href="/diligence">
-                <Button variant="secondary" size="lg">
-                  Read the sample dossier
-                </Button>
+              <Link href="/diligence" className={buttonClasses({ size: 'lg' })}>
+                See a sample report
               </Link>
             </div>
             <p className="mt-8 font-mono text-[0.6rem] uppercase tracking-[0.15em] text-subtle">
@@ -141,14 +112,14 @@ export default function ProductPage() {
           </div>
 
           <div className="rise mt-2 lg:mt-0" style={{ animationDelay: '120ms' }}>
-            <RecordPreview />
+            <AcquisitionExample />
           </div>
         </div>
       </section>
 
       <section className="border-b border-line bg-surface">
         <div className="mx-auto max-w-[88rem] px-5 py-16 sm:px-8 lg:px-10">
-          <Rule label="The four surfaces" className="mb-8" />
+          <Rule label="What you get" className="mb-8" />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {SURFACES.map((surface) => (
               <Card key={surface.number} className="flex h-full flex-col">
@@ -212,7 +183,7 @@ export default function ProductPage() {
 
       <section className="border-y border-line bg-surface">
         <div className="mx-auto max-w-[88rem] px-5 py-16 sm:px-8 lg:px-10">
-          <Rule label="From source to dossier" className="mb-8" />
+          <Rule label="How a review works" className="mb-8" />
           <div className="grid gap-3 md:grid-cols-4">
             {STEPS.map(([title, body], index) => (
               <div key={title} className="border border-line bg-bg p-5">
@@ -233,7 +204,7 @@ export default function ProductPage() {
             <div>
               <p className="eyebrow">Model contract</p>
               <h2 className="mt-4 max-w-md text-4xl leading-[1.02] text-text">
-                The model proposes. The evidence decides.
+                AI can suggest a finding. A reviewer decides whether it holds up.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted">
                 Extraction is bounded and citation-constrained. A candidate that cannot point to a
