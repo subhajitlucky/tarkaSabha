@@ -1,0 +1,75 @@
+import { randomUUID } from 'node:crypto'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { PrismaClient } from '@/generated/prisma/client'
+import { approvalFreshness, evaluateDecisionReview } from '@/lib/approval-revision'
+import baseline from '../../../benchmarks/ai-release-review/baseline.json'
+
+const state = vi.hoisted(() => ({ db: null as unknown as PrismaClient, auth: vi.fn() }))
+vi.mock('@/lib/prisma', () => ({ get prisma() { return state.db } }))
+vi.mock('@/auth', () => ({ auth: state.auth }))
+
+import { POST } from '@/app/api/decisions/[id]/eval-evidence/route'
+import { GET } from '@/app/api/decisions/[id]/eval-evidence/[evidenceId]/route'
+
+const url = process.env.TARKA_TEST_DATABASE_URL
+const raw = JSON.stringify(baseline, null, 2) + '\n'
+
+describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
+  let db: PrismaClient
+
+  beforeAll(() => {
+    const target = new URL(url!)
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
+      !['postgresql:', 'postgres:'].includes(target.protocol) ||
+      target.searchParams.has('host') || !/^\/(?:test|[\w-]+_test)$/.test(target.pathname)) {
+      throw new Error('TARKA_TEST_DATABASE_URL must point to a disposable local PostgreSQL database')
+    }
+    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) })
+    state.db = db
+  })
+
+  afterAll(async () => db?.$disconnect())
+
+  it('attaches one evidence item under concurrent retries and invalidates prior sign-off', async () => {
+    const user = await db.user.create({ data: { email: randomUUID() + '@example.test' } })
+    const workspace = await db.workspace.create({ data: {
+      name: 'Disposable eval evidence', creatorId: user.id,
+      memberships: { create: { userId: user.id, role: 'OWNER' } },
+    } })
+    state.auth.mockResolvedValue({ user })
+    try {
+      const decision = await db.decision.create({
+        data: { workspaceId: workspace.id, title: 'Test release', createdById: user.id },
+        include: { approvals: true, evidence: true },
+      })
+      const previous = evaluateDecisionReview(decision).revision
+      await db.approval.create({ data: {
+        decisionId: decision.id, actorId: user.id, status: 'APPROVED', contentHash: previous,
+      } })
+      const upload = () => POST(new Request('http://localhost/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw,
+      }), { params: Promise.resolve({ id: decision.id }) })
+      const results = await Promise.all([upload(), upload()])
+      expect(results.map((res) => res.status).sort()).toEqual([200, 201])
+
+      const refreshed = await db.decision.findUniqueOrThrow({
+        where: { id: decision.id }, include: { approvals: true, evidence: true },
+      })
+      const current = evaluateDecisionReview(refreshed)
+      expect(refreshed.evidence).toHaveLength(1)
+      expect(refreshed.approvals).toHaveLength(1)
+      expect(approvalFreshness(refreshed.approvals[0].contentHash, current.revision)).toBe('STALE')
+      expect(current.currentApprovals).toHaveLength(0)
+      expect(refreshed.debtScore).toBe(current.debt.score)
+      expect(await db.auditEvent.count({ where: { decisionId: decision.id, action: 'evidence.eval_imported' } })).toBe(1)
+      const download = await GET(new Request('http://localhost/download'), {
+        params: Promise.resolve({ id: decision.id, evidenceId: refreshed.evidence[0].id }),
+      })
+      expect(await download.text()).toBe(raw)
+    } finally {
+      await db.workspace.delete({ where: { id: workspace.id } })
+      await db.user.delete({ where: { id: user.id } })
+    }
+  })
+})

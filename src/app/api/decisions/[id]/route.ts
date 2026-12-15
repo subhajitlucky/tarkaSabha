@@ -70,6 +70,7 @@ export async function GET(
             commit: true,
             quote: true,
             sha256: true,
+            evalReportKey: true,
             status: true,
             confidence: true,
             createdAt: true,

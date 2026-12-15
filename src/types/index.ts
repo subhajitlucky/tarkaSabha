@@ -277,6 +277,7 @@ export interface WorkspaceSourceDetail extends WorkspaceSourceSummary {
 }
 
 export interface EvidenceRecord {
+  evalReportKey?: string | null
   id: string
   snapshotId?: string | null
   kind: EvidenceKind | string

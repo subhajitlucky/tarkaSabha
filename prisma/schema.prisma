@@ -463,8 +463,18 @@ model Evidence {
   decision   Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
   snapshot   SourceSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: SetNull)
 
+  evalReportKey String?
+  evalReport    EvalEvidenceReport?
+
+  @@unique([decisionId, evalReportKey])
   @@index([decisionId, createdAt])
   @@index([snapshotId])
+}
+
+model EvalEvidenceReport {
+  evidenceId String   @id
+  original   Bytes
+  evidence   Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
 }
 
 model Approval {
