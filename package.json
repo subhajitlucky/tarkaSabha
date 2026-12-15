@@ -21,7 +21,8 @@
     "eval:run": "node --import tsx scripts/run-release-eval.ts",
     "eval:gate": "node --import tsx scripts/check-release-gates.ts",
     "eval:github": "node --import tsx scripts/eval-github-summary.ts",
-    "eval:dossier": "node --import tsx scripts/verify-release-dossier.ts"
+    "eval:dossier": "node --import tsx scripts/verify-release-dossier.ts",
+    "eval:recheck": "node --import tsx scripts/recheck-release-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
