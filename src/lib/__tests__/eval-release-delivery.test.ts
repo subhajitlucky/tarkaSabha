@@ -63,14 +63,14 @@ describe('portable dossiers', () => {
 
 describe('scheduled recheck state', () => {
   it('alerts only on new blockers and reopens a recovered regression', async () => {
-    const { left, gate, healthy } = await pair()
+    const { left, right, gate, healthy } = await pair()
     const key = watchKey(left, policy)
-    const once = updateWatchState(key, null, gate)
+    const once = updateWatchState(key, null, gate, right.cases)
     expect(once.newProblems).toContain('critical-cases:expired-return')
-    const unchanged = updateWatchState(key, readWatchState(once.state), gate)
+    const unchanged = updateWatchState(key, readWatchState(once.state), gate, right.cases)
     expect(unchanged.newProblems).toEqual([])
-    const recovered = updateWatchState(key, unchanged.state, healthy)
+    const recovered = updateWatchState(key, unchanged.state, healthy, left.cases)
     expect(recovered.recovered).toContain('critical-cases:expired-return')
-    expect(updateWatchState(key, recovered.state, gate).newProblems).toContain('critical-cases:expired-return')
+    expect(updateWatchState(key, recovered.state, gate, right.cases).newProblems).toContain('critical-cases:expired-return')
   })
 })

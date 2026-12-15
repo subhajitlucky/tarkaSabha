@@ -1,6 +1,7 @@
 import { auth } from '@/auth'
-import { approvalEvidenceSelect, approvalRevision } from '@/lib/approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, approvalRevision, classifyApprovals } from '@/lib/approval-revision'
 import { readReleaseReview, verifyReleaseDossier } from '@/lib/eval-dossier'
+import { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
 import { getDecisionMembership } from '@/lib/workspaces'
 
@@ -15,10 +16,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     select: {
       id: true, title: true, summary: true, impact: true, ownerId: true,
       evidence: { select: approvalEvidenceSelect },
-      approvals: { where: { id: approvalId }, select: { status: true, contentHash: true, releaseReview: true } },
+      approvals: { where: { releaseReview: { not: Prisma.DbNull } }, select: approvalReviewSelect },
     },
   })
-  const approval = decision?.approvals[0]
+  const revisionAtExport = decision ? approvalRevision(decision) : null
+  const approval = decision && revisionAtExport
+    ? classifyApprovals(decision.approvals, revisionAtExport).find((row) => row.id === approvalId)
+    : null
   if (!decision || !approval?.releaseReview) return Response.json({ error: 'Release dossier not found' }, { status: 404 })
   try {
     const review = readReleaseReview(approval.releaseReview)
@@ -39,7 +43,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       decisionId: id,
       approvalId,
       reviewedRevision: approval.contentHash,
-      revisionAtExport: approvalRevision(decision),
+      revisionAtExport,
+      supersededAtExport: approval.superseded,
       review,
       attachments: { baselineBase64: attachment(review.baseline.id), candidateBase64: attachment(review.candidate.id) },
     }

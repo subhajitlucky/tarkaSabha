@@ -8,6 +8,8 @@ npm run eval:compare -- /tmp/refund-v1.json /tmp/refund-v2.json
 
 Replay grades supplied output; it does not call an AI model. The synthetic candidate makes one critical regression. Reports contain case IDs and outcomes, not prompts, expected answers, or model text. A missing response is a skip. A provider error is an error, not a failed assertion. A successful command means the report was written, not that the release passed. Outputs must use a new filename.
 
+Runner reports now label the source as `replay` or `live`. Literal evaluator v2 treats blank or whitespace-only output as an error, even for an `excludes` check. Regenerate both reports when comparing v2 results; historical v1 reports remain readable but must not be compared against v2 reports.
+
 ## Optional local model
 
 Use mode `local` with a user-started loopback server implementing the [Chat Completions API, for example llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md):

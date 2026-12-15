@@ -38,16 +38,17 @@ async function main() {
     const policy = readReleasePolicy(policyData)
     if (mode === 'local' && suite.cases.length > 20) throw new Error('Local mode limits a run to 20 cases')
     const { target, respond } = mode === 'local' ? makeLocalProvider(targetData) : readReplay(targetData, suite)
+    const source = mode === 'local' ? 'live' : 'replay'
     // Fail before querying the provider if the tracked suite or target changed.
     const preflight = evaluateReleaseGates(suite, baseline.report, {
-      ...baseline.report, target, evaluator: LITERAL_EVALUATOR, cases: [],
+      ...baseline.report, target, evaluator: LITERAL_EVALUATOR, source, cases: [],
     }, policy)
     if (!preflight.ok) throw new Error(preflight.reason)
 
-    const candidate = await runEval(suite, target, respond, randomUUID())
+    const candidate = await runEval(suite, target, respond, randomUUID(), undefined, source)
     const gate = evaluateReleaseGates(suite, baseline.report, candidate, policy)
     if (!gate.ok) throw new Error(gate.reason)
-    const result = updateWatchState(watchKey(baseline.report, policy), earlier, gate)
+    const result = updateWatchState(watchKey(baseline.report, policy, source), earlier, gate, candidate.cases)
     await writeNewJson(tempPath, result.state, 3 * 1024 * 1024)
     await rename(tempPath, state)
     if (result.newProblems.length || result.recovered.length) {

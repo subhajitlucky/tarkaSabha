@@ -1088,6 +1088,7 @@ export default function DecisionPage() {
                       </span>
                       <ApprovalBadge status={approval.status} />
                       {approval.freshness === 'STALE' && <Badge tone="neutral">Stale</Badge>}
+                      {approval.superseded && <Badge tone="neutral">Superseded</Badge>}
                       {approval.freshness === 'UNVERIFIABLE' && (
                         <Badge tone="neutral">Unverifiable revision</Badge>
                       )}

@@ -335,7 +335,8 @@ export interface DecisionPinRecord {
 
 export interface ApprovalRecord {
   releaseReview?: unknown
-  freshness: 'CURRENT' | 'STALE' | 'UNVERIFIABLE'
+  freshness: 'CURRENT' | 'SUPERSEDED' | 'STALE' | 'UNVERIFIABLE'
+  superseded?: boolean
   id: string
   role: string
   status: string

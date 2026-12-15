@@ -47,9 +47,10 @@ function decodeDossierReport(value: unknown, expected: string) {
 }
 
 export function verifyReleaseDossier(value: unknown) {
-  const root = evalObject(value, 'dossier', ['schemaVersion', 'decisionId', 'approvalId', 'reviewedRevision', 'revisionAtExport', 'review', 'attachments'])
+  const root = evalObject(value, 'dossier', ['schemaVersion', 'decisionId', 'approvalId', 'reviewedRevision', 'revisionAtExport', 'supersededAtExport', 'review', 'attachments'])
   if (root.schemaVersion !== 1 || !isEvalIdentifier(root.decisionId) || !isEvalIdentifier(root.approvalId) ||
-    !isApprovalRevision(root.reviewedRevision) || !isApprovalRevision(root.revisionAtExport)) {
+    !isApprovalRevision(root.reviewedRevision) || !isApprovalRevision(root.revisionAtExport) ||
+    (root.supersededAtExport !== undefined && typeof root.supersededAtExport !== 'boolean')) {
     throw new Error('Invalid dossier format or revisions')
   }
   const review = readReleaseReview(root.review)
@@ -60,7 +61,8 @@ export function verifyReleaseDossier(value: unknown) {
   if (!comparison.ok) throw new Error(comparison.reason)
   return {
     decisionId: root.decisionId, approvalId: root.approvalId, verdict: review.verdict,
-    currentAtExport: root.reviewedRevision === root.revisionAtExport,
+    currentAtExport: root.reviewedRevision === root.revisionAtExport && root.supersededAtExport !== true,
+    supersededAtExport: root.supersededAtExport === true,
     baselineRevision: baseline.target.revision, candidateRevision: candidate.target.revision,
     counts: comparison.counts,
   }

@@ -8,13 +8,14 @@ import v2 from '../../../benchmarks/ai-release-review/replay-v2.json'
 import { decodeEvalSuite, evalSuiteRevision } from '../eval-suite'
 import { readReplay, runEval } from '../eval-runner'
 import { evaluateReleaseGates, readReleasePolicy } from '../eval-gates'
+import { githubEvidenceSummary } from '../eval-github'
 
 const suite = decodeEvalSuite(suiteFixture)
 const policy = readReleasePolicy({ schemaVersion: 1, maxRegressions: 0, minCandidatePassPercent: 100 })
 const now = () => new Date('2026-12-15T08:00:00Z')
 async function replay(manifest: unknown) {
   const { target, respond } = readReplay(manifest, suite)
-  return runEval(suite, target, respond, target.revision, now)
+  return runEval(suite, target, respond, target.revision, now, 'replay')
 }
 
 describe('standalone eval workshop', () => {
@@ -51,6 +52,29 @@ describe('standalone eval workshop', () => {
     })
   })
 
+  it.each(['', ' \n\t'])('marks unusable output %j as error, even for excludes-only critical cases', async (text) => {
+    const excludes = decodeEvalSuite({ ...suiteFixture, cases: [{ ...suiteFixture.cases[0], critical: true, assertions: [{ mode: 'excludes', text: 'DENY' }] }] })
+    const report = await runEval(excludes, v1.target, async () => ({ outcome: 'output', text }), 'blank', now, 'live')
+    expect(report.cases).toEqual([{ id: excludes.cases[0].id, outcome: 'error' }])
+    expect(evaluateReleaseGates(excludes, report, report, policy)).toMatchObject({ ok: true, passed: false })
+  })
+
+  it('cannot present a replay as a live pass just by binding a commit SHA', async () => {
+    const sha = 'c'.repeat(40)
+    const baseline = await replay(v1)
+    const replayCandidate = { ...baseline, target: { ...baseline.target, revision: sha } }
+    const gate = evaluateReleaseGates(suite, baseline, replayCandidate, policy)
+    if (!gate.ok) throw new Error(gate.reason)
+    expect(githubEvidenceSummary('example/repo', sha, undefined, baseline, replayCandidate, gate)).toContain('REPLAY PASS')
+    const strict = readReleasePolicy({ ...policy, requireLive: true })
+    const liveBaseline = { ...baseline, source: 'live' as const }
+    const liveCandidate = { ...replayCandidate, source: 'live' as const }
+    expect(evaluateReleaseGates(suite, liveBaseline, replayCandidate, strict)).toMatchObject({ ok: false })
+    expect(evaluateReleaseGates(suite, { ...baseline, source: undefined }, liveCandidate, strict)).toMatchObject({ ok: false })
+    expect(evaluateReleaseGates(suite, liveBaseline, liveCandidate, strict)).toMatchObject({ ok: true, passed: true })
+    expect(() => readReleasePolicy({ ...policy, requireLive: 'true' })).toThrow('boolean')
+  })
+
   it('fails closed on missing coverage, incompatible versions, and undeclared cases', async () => {
     const baseline = await replay(v1)
     const incomplete = { ...baseline, cases: baseline.cases.slice(1) }
@@ -84,7 +108,8 @@ describe('loopback inference adapter', () => {
       res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: input.includes('within policy') ? 'APPROVE' : 'ESCALATE' } }] }))
     })
     const adapter = makeLocalProvider({ target: v1.target, port: await port(), model: 'local-stub' })
-    const report = await runEval(suite, adapter.target, adapter.respond, 'stub', now)
+    const report = await runEval(suite, adapter.target, adapter.respond, 'stub', now, 'live')
+    expect(report.source).toBe('live')
     expect(report.cases.every((row) => row.outcome === 'pass')).toBe(true)
     expect(seen).toHaveLength(3)
     expect(seen[0]).toMatchObject({ path: '/v1/chat/completions', data: { model: 'local-stub', stream: false } })

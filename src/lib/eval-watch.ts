@@ -5,8 +5,8 @@ import { evalObject } from './eval-suite'
 
 export type WatchState = { schemaVersion: 1; key: string; active: string[] }
 
-export function watchKey(baseline: EvalReport, policy: ReleasePolicy) {
-  return createHash('sha256').update(JSON.stringify([baseline, policy])).digest('hex')
+export function watchKey(baseline: EvalReport, policy: ReleasePolicy, candidateSource?: EvalReport['source']) {
+  return createHash('sha256').update(JSON.stringify([baseline, policy, candidateSource ?? null])).digest('hex')
 }
 
 export function readWatchState(value: unknown): WatchState {
@@ -20,7 +20,12 @@ export function readWatchState(value: unknown): WatchState {
   return { schemaVersion: 1, key: state.key, active: state.active as string[] }
 }
 
-export function updateWatchState(key: string, old: WatchState | null, gate: Extract<GateResult, { ok: true }>) {
+export function updateWatchState(
+  key: string,
+  old: WatchState | null,
+  gate: Extract<GateResult, { ok: true }>,
+  candidateCases: Readonly<EvalReport['cases']>,
+) {
   const current = new Set<string>()
   for (const result of gate.checks) {
     if (result.passed) continue
@@ -29,6 +34,17 @@ export function updateWatchState(key: string, old: WatchState | null, gate: Extr
     // Absence of regression rows due to incomplete coverage is already represented by the coverage checks.
   }
   const earlier = new Set(old?.key === key ? old.active : [])
+  const passedCases = new Set(candidateCases.filter(({ outcome }) => outcome === 'pass').map(({ id }) => id))
+  for (const problem of earlier) {
+    const separator = problem.indexOf(':')
+    const rule = problem.slice(0, separator)
+    if (separator > 0 && (rule === 'regressions' || rule === 'critical-cases') &&
+      !passedCases.has(problem.slice(separator + 1))) {
+      // Being absent from the gate's failed cases isn't positive evidence of recovery.
+      // Keep the old failure even across consecutive inconclusive observations.
+      current.add(problem)
+    }
+  }
   return {
     state: { schemaVersion: 1 as const, key, active: [...current].sort() },
     newProblems: [...current].filter((key) => !earlier.has(key)).sort(),

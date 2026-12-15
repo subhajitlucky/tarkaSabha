@@ -43,6 +43,7 @@ export interface ReportPin {
 
 export interface ReportApproval {
   freshness?: ApprovalFreshness
+  superseded?: boolean
   role: string
   status: string
   note?: string | null
@@ -165,6 +166,9 @@ export function buildDecisionReport({
         }`
       )
       if (approval.freshness) lines.push(`  - Coverage: ${approvalFreshnessLabel[approval.freshness]}`)
+      if (approval.superseded && approval.freshness !== 'SUPERSEDED') {
+        lines.push(`  - History: ${approvalFreshnessLabel.SUPERSEDED}`)
+      }
       if (approval.note?.trim()) lines.push(`  - Note: ${approval.note.trim()}`)
       if (approval.contentHash) lines.push(`  - Snapshot hash: \`${approval.contentHash}\``)
     })

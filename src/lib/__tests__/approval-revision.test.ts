@@ -59,4 +59,33 @@ describe('decision approval revision', () => {
     expect(review.currentApprovals).toHaveLength(1)
     expect(review.debt.rationale).not.toContain('A rejection is on record')
   })
+
+  it('uses the latest Ship/Hold only for the same reviewer, ordered pair and revision', () => {
+    const pair = { baseline: { id: 'before', sha256: 'b'.repeat(64) }, candidate: { id: 'after', sha256: 'a'.repeat(64) } }
+    const event = (id: string, seconds: number, verdict: 'SHIP' | 'HOLD') => ({
+      ...signed,
+      id, actorId: 'reviewer', createdAt: new Date(seconds * 1000),
+      status: verdict === 'SHIP' ? 'APPROVED' : 'REJECTED',
+      releaseReview: { ...pair, verdict },
+    })
+    const hold = event('hold', 1, 'HOLD')
+    const ship = event('ship', 2, 'SHIP')
+    const review = evaluateDecisionReview({ ...decision, approvals: [ship, hold] })
+    expect(review.approvals.map(({ freshness }) => freshness)).toEqual(['CURRENT', 'SUPERSEDED'])
+    expect(review.currentApprovals.map(({ id }) => id)).toEqual(['ship'])
+    expect(review.debt.rationale).toContain('Approval recorded')
+    expect(review.debt.rationale).not.toContain('A rejection is on record')
+
+    const mixed = evaluateDecisionReview({ ...decision, approvals: [
+      hold,
+      ship,
+      { ...hold, id: 'other-user', actorId: 'other-reviewer' },
+      { ...hold, id: 'different-order', releaseReview: { ...hold.releaseReview, baseline: pair.candidate, candidate: pair.baseline } },
+      { ...hold, id: 'general-review', releaseReview: null },
+      { ...hold, id: 'prior-revision', contentHash: approvalRevision({ ...decision, title: 'Before' }) },
+    ] })
+    expect(mixed.currentApprovals.map(({ id }) => id)).toEqual(['ship', 'other-user', 'different-order', 'general-review'])
+    expect(mixed.approvals.find(({ id }) => id === 'prior-revision')?.freshness).toBe('STALE')
+  })
+
 })

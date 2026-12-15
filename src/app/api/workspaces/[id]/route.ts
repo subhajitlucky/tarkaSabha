@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import {
@@ -82,7 +82,7 @@ export async function GET(
             impact: true,
             ownerId: true,
             evidence: { select: approvalEvidenceSelect },
-            approvals: { select: { status: true, contentHash: true } },
+            approvals: { select: approvalReviewSelect },
             revisitAt: true,
             outcome: true,
             updatedAt: true,

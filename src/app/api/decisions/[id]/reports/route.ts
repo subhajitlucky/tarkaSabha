@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { recordAuditEvent } from '@/lib/audit'
 import { createVersionedArtifact } from '@/lib/artifact-version'
-import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { buildDecisionReport, sha256 } from '@/lib/decision-report'
 import {
   canEditDecisions,
@@ -56,11 +56,9 @@ export async function POST(
         approvals: {
           orderBy: { createdAt: 'asc' },
           select: {
+            ...approvalReviewSelect,
             role: true,
-            status: true,
             note: true,
-            contentHash: true,
-            createdAt: true,
             decidedAt: true,
             actor: { select: { name: true, email: true } },
           },

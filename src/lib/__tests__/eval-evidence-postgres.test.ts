@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@/generated/prisma/client'
@@ -18,6 +18,7 @@ import { GET as downloadDossier } from '@/app/api/decisions/[id]/release-dossier
 
 const url = process.env.TARKA_TEST_DATABASE_URL
 const raw = JSON.stringify(baseline, null, 2) + '\n'
+const compact = JSON.stringify(baseline)
 
 describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
   let db: PrismaClient
@@ -51,10 +52,10 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
       await db.approval.create({ data: {
         decisionId: decision.id, actorId: user.id, status: 'APPROVED', contentHash: previous,
       } })
-      const upload = () => POST(new Request('http://localhost/upload', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw,
+      const upload = (body: string) => POST(new Request('http://localhost/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
       }), { params: Promise.resolve({ id: decision.id }) })
-      const results = await Promise.all([upload(), upload()])
+      const results = await Promise.all([upload(raw), upload(compact)])
       expect(results.map((res) => res.status).sort()).toEqual([200, 201])
 
       const refreshed = await db.decision.findUniqueOrThrow({
@@ -70,7 +71,9 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
       const download = await GET(new Request('http://localhost/download'), {
         params: Promise.resolve({ id: decision.id, evidenceId: refreshed.evidence[0].id }),
       })
-      expect(await download.text()).toBe(raw)
+      const winningBytes = results[0].status === 201 ? raw : compact
+      expect(await download.text()).toBe(winningBytes)
+      expect(refreshed.evidence[0].sha256).toBe(createHash('sha256').update(winningBytes).digest('hex'))
 
       const attachCandidate = await POST(new Request('http://localhost/upload', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(candidate),
@@ -81,11 +84,11 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
         where: { id: decision.id }, include: { evidence: true },
       })
       const currentRevision = evaluateDecisionReview({ ...both, approvals: [] }).revision
-      const hold = (revision: string, baselineId = refreshed.evidence[0].id) => approve(new Request('http://localhost/approve', {
+      const hold = (revision: string, baselineId = refreshed.evidence[0].id, status = 'REJECTED') => approve(new Request('http://localhost/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          revision, status: 'REJECTED', note: 'The expired-return case regressed.',
+          revision, status, note: status === 'APPROVED' ? 'Release tradeoff was accepted.' : 'The expired-return case regressed.',
           releaseReview: { baselineId, candidateId },
         }),
       }) as never, { params: Promise.resolve({ id: decision.id }) })
@@ -100,6 +103,19 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
       expect(recorded.note).toContain(refreshed.evidence[0].sha256)
       expect(recorded.note).toContain('The expired-return case regressed.')
       expect((await db.decision.findUniqueOrThrow({ where: { id: decision.id } })).status).toBe('DRAFT')
+      const beforeReupload = await db.decision.findUniqueOrThrow({ where: { id: decision.id } })
+      const duplicate = await upload(winningBytes === raw ? compact : raw)
+      expect(duplicate.status).toBe(200)
+      expect(await duplicate.json()).toMatchObject({ id: refreshed.evidence[0].id, alreadyAttached: true })
+      const afterReupload = await db.decision.findUniqueOrThrow({
+        where: { id: decision.id }, include: { approvals: true, evidence: true },
+      })
+      expect(afterReupload.evidence).toHaveLength(2)
+      expect(afterReupload.updatedAt).toEqual(beforeReupload.updatedAt)
+      expect(evaluateDecisionReview(afterReupload).currentApprovals).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: recorded.id })])
+      )
+      expect(await db.auditEvent.count({ where: { decisionId: decision.id, action: 'evidence.eval_imported' } })).toBe(2)
       const dossier = () => downloadDossier(new Request('http://localhost/dossier'), {
         params: Promise.resolve({ id: decision.id, approvalId: recorded.id }),
       })
@@ -107,6 +123,19 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
       expect(downloaded.status).toBe(200)
       expect(verifyReleaseDossier(await downloaded.json())).toMatchObject({
         verdict: 'HOLD', currentAtExport: true, counts: { regression: 1 },
+      })
+      const secondVerdict = await hold(currentRevision, refreshed.evidence[0].id, 'APPROVED')
+      expect(secondVerdict.status).toBe(201)
+      const ship = await secondVerdict.json()
+      const withBothVerdicts = await db.decision.findUniqueOrThrow({
+        where: { id: decision.id }, include: { evidence: true, approvals: true },
+      })
+      const review = evaluateDecisionReview(withBothVerdicts)
+      expect(review.approvals.find(({ id }) => id === recorded.id)?.freshness).toBe('SUPERSEDED')
+      expect(review.currentApprovals.map(({ id }) => id)).toEqual([ship.id])
+      expect(withBothVerdicts.debtScore).toBe(review.debt.score)
+      expect(verifyReleaseDossier(await (await dossier()).json())).toMatchObject({
+        verdict: 'HOLD', currentAtExport: false, supersededAtExport: true,
       })
       await db.decision.update({ where: { id: decision.id }, data: { title: 'Revised release plan' } })
       expect(verifyReleaseDossier(await (await dossier()).json())).toMatchObject({ currentAtExport: false })

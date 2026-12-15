@@ -21,6 +21,18 @@ describe('AI release eval evidence contract', () => {
       .toEqual(expect.arrayContaining(['$.schemaVersion', '$.suite.revision', '$.target']))
   })
 
+  it('rejects duplicate keys at the root and inside case objects, including escaped keys', () => {
+    const original = JSON.stringify(baseline)
+    for (const json of [
+      original.replace('"runId":', '"runId":"other","runId":'),
+      original.replace('"outcome":', '"outc\\u006fme":"fail","outcome":'),
+    ]) {
+      expect(parseEvalReport(json)).toMatchObject({ ok: false, issues: [{ message: 'Duplicate JSON object keys are not allowed.' }] })
+    }
+    expect(check({ ...baseline, source: 'live' })).toMatchObject({ ok: true, report: { source: 'live' } })
+    expect(paths({ ...baseline, source: 'unknown' })).toContain('$.source')
+  })
+
   it('rejects duplicate IDs and unknown outcomes at their exact paths', () => {
     expect(paths({ ...baseline, cases: [...baseline.cases, { ...baseline.cases[0], outcome: 'unknown' }] }))
       .toEqual(['$.cases[4].id', '$.cases[4].outcome'])

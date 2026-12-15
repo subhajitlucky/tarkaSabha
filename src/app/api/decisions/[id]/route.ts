@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
 import { recordAuditEvent } from '@/lib/audit'
-import { evaluateDecisionReview } from '@/lib/approval-revision'
+import { approvalReviewSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { recalculateDecisionDebt } from '@/lib/decision-debt-server'
 import {
   DECISION_IMPACTS,
@@ -82,13 +82,9 @@ export async function GET(
         approvals: {
           orderBy: { createdAt: 'desc' },
           select: {
-            id: true,
+            ...approvalReviewSelect,
             role: true,
-            status: true,
             note: true,
-            contentHash: true,
-            releaseReview: true,
-            createdAt: true,
             decidedAt: true,
             actor: { select: { name: true, email: true } },
           },

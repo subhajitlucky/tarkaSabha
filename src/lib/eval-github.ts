@@ -13,18 +13,22 @@ export function githubEvidenceSummary(
   if (runId !== undefined && (runId.trim() !== runId || !/^[0-9]{1,25}$/.test(runId))) throw new Error('Invalid workflow run ID')
   const origin = 'https://github.com/' + repo
   const reportKey = (report: EvalReport) => [report.target.id + '@' + report.target.revision, report.runId].join(' / ')
+  const mode = (report: EvalReport) => report.source ?? 'unknown (legacy or unlabelled)'
+  const resultLabel = !gate.passed ? 'BLOCK' : baseline.source === 'live' && candidate.source === 'live' ? 'PASS'
+    : baseline.source === 'replay' || candidate.source === 'replay' ? 'REPLAY PASS' : 'UNVERIFIED SOURCE PASS'
   const lines = [
-    '## AI release evidence · ' + (gate.passed ? 'PASS' : 'BLOCK'),
+    '## AI release evidence · ' + resultLabel,
     '',
     `- Commit: [${commit.slice(0, 12)}](${origin}/commit/${commit})`,
     ...(runId ? [`- Workflow: [Run ${runId}](${origin}/actions/runs/${runId})`] : []),
     '- Baseline: `' + reportKey(baseline) + '`',
     '- Candidate: `' + reportKey(candidate) + '`',
+    '- Source: baseline ' + mode(baseline) + '; candidate ' + mode(candidate),
     '- Suite: `' + candidate.suite.id + '@' + candidate.suite.revision + '`',
     '',
     ...gate.checks.map((check) => `- **${check.passed ? 'Pass' : 'Block'}** · ${check.rule}: ${check.detail}`),
     '',
-    'This links a CI check to the reported revision. It is not a human approval or a signature on the eval output.',
+    'This links a check to the reported revision. Source labels are self-reported, not attestations. This is not a human approval or a signature on the eval output.',
     '',
   ]
   return lines.join('\n')

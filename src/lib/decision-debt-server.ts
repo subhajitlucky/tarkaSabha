@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from './prisma'
-import { approvalEvidenceSelect, evaluateDecisionReview } from './approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, evaluateDecisionReview } from './approval-revision'
 
 /** Recompute and persist a decision's debt after evidence or approval changes. */
 export async function recalculateDecisionDebt(decisionId: string, db: Prisma.TransactionClient = prisma) {
@@ -14,7 +14,7 @@ export async function recalculateDecisionDebt(decisionId: string, db: Prisma.Tra
       status: true,
       impact: true,
       evidence: { select: approvalEvidenceSelect },
-      approvals: { select: { status: true, contentHash: true } },
+      approvals: { select: approvalReviewSelect },
     },
   })
 

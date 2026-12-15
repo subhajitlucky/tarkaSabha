@@ -1,7 +1,7 @@
-import { isEvalIdentifier, type EvalReport } from './eval-report'
+import { isEvalIdentifier, type EvalReport, type EvalSource } from './eval-report'
 import { evalObject, evalSuiteRevision, type EvalSuite } from './eval-suite'
 
-export const LITERAL_EVALUATOR = { name: 'tarka-literal', version: '1' } as const
+export const LITERAL_EVALUATOR = { name: 'tarka-literal', version: '2' } as const
 export type EvalTarget = EvalReport['target']
 type Response = { outcome: 'output'; text: string } | { outcome: 'skip' | 'error' }
 export type ResponseProvider = (caseId: string, input: string) => Promise<Response>
@@ -38,7 +38,7 @@ export function readReplay(value: unknown, suite: EvalSuite): { target: EvalTarg
 }
 
 export async function runEval(
-  suite: EvalSuite, target: EvalTarget, respond: ResponseProvider, runId: string, clock = () => new Date(),
+  suite: EvalSuite, target: EvalTarget, respond: ResponseProvider, runId: string, clock = () => new Date(), source?: EvalSource,
 ): Promise<EvalReport> {
   const cases: EvalReport['cases'] = []
   for (const item of suite.cases) {
@@ -46,6 +46,7 @@ export async function runEval(
     try {
       const result = await respond(item.id, item.input)
       if (result.outcome !== 'output') outcome = result.outcome
+      else if (typeof result.text !== 'string' || !result.text.trim() || result.text.length > 64_000) outcome = 'error'
       else {
         const passed = item.assertions.every(({ mode, text }) => (
           mode === 'equals' ? result.text === text :
@@ -62,6 +63,6 @@ export async function runEval(
   return {
     schemaVersion: 1, runId, completedAt: clock().toISOString(),
     suite: { id: suite.id, revision: evalSuiteRevision(suite) },
-    target, evaluator: LITERAL_EVALUATOR, cases,
+    target, evaluator: LITERAL_EVALUATOR, ...(source ? { source } : {}), cases,
   }
 }

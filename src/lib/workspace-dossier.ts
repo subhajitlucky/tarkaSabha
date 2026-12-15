@@ -40,6 +40,7 @@ export interface DossierPin {
 
 export interface DossierApproval {
   freshness?: ApprovalFreshness
+  superseded?: boolean
   role: string
   status: string
   note?: string | null
@@ -254,6 +255,9 @@ export function buildWorkspaceDossier({
             )}`
           )
           if (approval.freshness) lines.push(`  - Coverage: ${approvalFreshnessLabel[approval.freshness]}`)
+          if (approval.superseded && approval.freshness !== 'SUPERSEDED') {
+            lines.push(`  - History: ${approvalFreshnessLabel.SUPERSEDED}`)
+          }
           if (approval.note) lines.push(`  - Note: ${approval.note}`)
         })
         lines.push('')
