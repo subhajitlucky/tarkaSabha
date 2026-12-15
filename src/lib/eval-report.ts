@@ -22,6 +22,10 @@ export type EvalReportResult =
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,127}$/
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/
 
+export function isEvalIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() === value && ID.test(value)
+}
+
 function validTimestamp(value: unknown): value is string {
   if (typeof value !== 'string' || !UTC_TIME.test(value)) return false
   const date = new Date(value)
@@ -60,7 +64,7 @@ export function parseEvalReport(json: string): EvalReportResult {
     return result
   }
   const id = (value: unknown, path: string): string => {
-    if (typeof value === 'string' && value.trim() === value && ID.test(value)) return value
+    if (isEvalIdentifier(value)) return value
     issue(path, 'Expected a non-empty identifier of up to 128 characters.')
     return ''
   }
