@@ -2,13 +2,14 @@
 
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClasses } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { BarList, MetricCard } from '@/components/ui/DataViz'
 import { EmptyState, PageHeader } from '@/components/ui/EmptyState'
-import { Field, Input, Textarea } from '@/components/ui/Field'
+import { Input, Textarea } from '@/components/ui/Field'
 import { formatDate } from '@/components/workspaces/format'
 import { WorkspaceSummary } from '@/types'
 
@@ -22,6 +23,7 @@ function activitySignal(updatedAt: string, now: number) {
 }
 
 export default function WorkspacesPage() {
+  const router = useRouter()
   const { isAuthenticated, isLoading: authLoading } = useAuth()
   const [now] = useState(() => Date.now())
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
@@ -50,15 +52,19 @@ export default function WorkspacesPage() {
         if (cancelled) return
 
         if (!res.ok) {
-          setLoadError(data?.error || 'Could not load your workspaces.')
+          setLoadError(data?.error || 'Could not load your reviews.')
           setWorkspaces([])
           return
         }
 
-        setWorkspaces(Array.isArray(data) ? data : [])
+        if (!Array.isArray(data)) {
+          setLoadError('Could not load your reviews.')
+          return
+        }
+        setWorkspaces(data)
       } catch (error) {
         console.error('Failed to fetch workspaces', error)
-        if (!cancelled) setLoadError('Could not load your workspaces.')
+        if (!cancelled) setLoadError('Could not load your reviews.')
       } finally {
         if (!cancelled) setLoaded(true)
       }
@@ -84,16 +90,19 @@ export default function WorkspacesPage() {
       const data = await res.json().catch(() => null)
 
       if (!res.ok) {
-        setFormError(data?.error || 'Could not create the workspace.')
+        setFormError(data?.error || 'Could not create the review.')
         return
       }
 
-      setWorkspaces((current) => [data as WorkspaceSummary, ...current])
-      setName('')
-      setDescription('')
+      if (typeof data?.id !== 'string' || !data.id) {
+        setFormError('The review response could not be confirmed. Refresh before trying again.')
+        return
+      }
+
+      router.push(`/workspaces/${encodeURIComponent(data.id)}`)
     } catch (error) {
       console.error('Failed to create workspace', error)
-      setFormError('Could not create the workspace.')
+      setFormError('Could not create the review.')
     } finally {
       setCreating(false)
     }
@@ -107,7 +116,7 @@ export default function WorkspacesPage() {
     (total, workspace) => total + (workspace._count?.memberships ?? 0),
     0
   )
-  const activeMatters = workspaces.filter(
+  const activeReviews = workspaces.filter(
     (workspace) => (now - new Date(workspace.updatedAt).getTime()) / DAY <= 14
   ).length
   const latestActivity = workspaces.reduce<string | null>((latest, workspace) => {
@@ -127,18 +136,65 @@ export default function WorkspacesPage() {
       color: `var(--chart-${(index % 5) + 1})`,
     }))
 
+  const reviewForm = (
+    <Card id="new-workspace" className="scroll-mt-24" tabIndex={-1}>
+      <h2 className="text-2xl text-text">Start a review</h2>
+      <p className="mt-2 text-sm leading-relaxed text-muted">
+        Name what you want to review. You can add evidence and reviewers next.
+      </p>
+
+      <form onSubmit={handleCreate} className="mt-5 space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="review-name" className="eyebrow block">Review name</label>
+          <Input
+            id="review-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Release the new AI model?"
+            maxLength={120}
+            required
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="review-description" className="eyebrow block">Description (optional)</label>
+          <Textarea
+            id="review-description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="What changed, and why does it need a review?"
+            rows={4}
+            maxLength={500}
+          />
+        </div>
+
+        {formError && (
+          <p role="alert" className="text-xs text-danger">
+            {formError}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          variant="primary"
+          className="w-full"
+          disabled={creating || name.trim().length === 0}
+        >
+          {creating ? 'Creating…' : 'Create review'}
+        </Button>
+      </form>
+    </Card>
+  )
+
   return (
     <div className="mx-auto max-w-[90rem] px-5 py-10">
       <PageHeader
-        eyebrow="Decision workspace"
-        title="Workspaces"
-        lede="One room per deal, with evidence, open questions, and an approval record."
+        title="Reviews"
+        lede="Decide what to ship, record the evidence, and keep the reasoning in one place."
         actions={
-          isAuthenticated ? (
-            <Link href="#new-workspace">
-              <Button variant="primary" size="sm">
-                New matter
-              </Button>
+          isAuthenticated && !loading && !loadError && workspaces.length > 0 ? (
+            <Link href="#new-workspace" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
+              Start a review
             </Link>
           ) : undefined
         }
@@ -150,27 +206,43 @@ export default function WorkspacesPage() {
         </p>
       ) : !isAuthenticated ? (
         <EmptyState
-          title="Sign in to open your workspaces"
-          description="Workspaces hold private diligence material. Sign in to create a deal room, or look at the public sample first."
+          title="Sign in to open your reviews"
+          description="Sign in to create a private review, or try the practice sample first."
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Link href="/login?callbackUrl=/workspaces">
-                <Button variant="primary">Sign in</Button>
+              <Link href="/login?callbackUrl=/workspaces" className={buttonClasses({ variant: 'primary' })}>
+                Sign in
               </Link>
-              <Link href="/demo">
-                <Button variant="secondary">See a sample</Button>
-              </Link>
+              <Link href="/review-sample" className={buttonClasses()}>Try a sample</Link>
             </div>
           }
         />
+      ) : loadError ? (
+        <Card><p role="alert" className="text-sm text-danger">{loadError}</p></Card>
+      ) : workspaces.length === 0 ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+          <Card className="bg-surface-2/40">
+            <p className="eyebrow">Get started</p>
+            <h2 className="mt-2 text-3xl text-text">What needs a decision?</h2>
+            <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
+              Start a private review for a change you’re considering, or practice deciding whether to ship a new AI model.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Link href="#new-workspace" className={buttonClasses({ variant: 'primary' })}>Start a review</Link>
+              <Link href="/review-sample" className={buttonClasses()}>Try a sample</Link>
+            </div>
+            <p className="mt-4 text-xs text-muted">The sample uses fictional data and won’t change your reviews.</p>
+          </Card>
+          {reviewForm}
+        </div>
       ) : (
         <>
           <div className="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard
-              label="Matters"
+              label="Reviews"
               value={workspaces.length}
               accent="var(--chart-1)"
-              detail={`${activeMatters} active in the last 14 days`}
+              detail={`${activeReviews} active in the last 14 days`}
             />
             <MetricCard
               label="Decisions"
@@ -178,7 +250,7 @@ export default function WorkspacesPage() {
               accent="var(--chart-2)"
               detail={
                 workspaces.length
-                  ? `${(totalDecisions / workspaces.length).toFixed(1)} per matter`
+                  ? `${(totalDecisions / workspaces.length).toFixed(1)} per review`
                   : 'No decisions recorded yet'
               }
             />
@@ -186,13 +258,13 @@ export default function WorkspacesPage() {
               label="Team seats"
               value={totalMembers}
               accent="var(--chart-3)"
-              detail={`Across ${workspaces.length} matter${workspaces.length === 1 ? '' : 's'}`}
+              detail={`Across ${workspaces.length} review${workspaces.length === 1 ? '' : 's'}`}
             />
             <MetricCard
               label="Latest activity"
               value={latestActivity ? formatDate(latestActivity) : '—'}
               accent="var(--chart-4)"
-              detail={busiest ? `Busiest: ${busiest.name}` : 'No matter activity yet'}
+              detail={busiest ? `Busiest: ${busiest.name}` : 'No review activity yet'}
             />
           </div>
 
@@ -203,26 +275,25 @@ export default function WorkspacesPage() {
                   <div>
                     <p className="eyebrow">Portfolio pulse</p>
                     <h2 className="mt-2 text-2xl text-text">
-                      Decision volume by matter
+                      Decision volume by review
                     </h2>
                   </div>
                   <span className="font-mono text-xs text-subtle">{totalDecisions} total</span>
                 </div>
 
-                {chartItems.length > 0 ? (
                   <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(14rem,0.7fr)]">
                     <BarList items={chartItems} />
                     <div className="border-t border-line pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                       <p className="eyebrow">Reading the desk</p>
                       <div className="mt-3 space-y-4 text-sm">
                         <div className="flex items-start justify-between gap-4">
-                          <span className="text-muted">Active matters</span>
+                          <span className="text-muted">Active reviews</span>
                           <span className="text-xl text-text">
-                            {activeMatters}/{workspaces.length}
+                            {activeReviews}/{workspaces.length}
                           </span>
                         </div>
                         <div className="flex items-start justify-between gap-4">
-                          <span className="text-muted">Decisions per matter</span>
+                          <span className="text-muted">Decisions per review</span>
                           <span className="text-xl text-text">
                             {(totalDecisions / Math.max(1, workspaces.length)).toFixed(1)}
                           </span>
@@ -234,51 +305,24 @@ export default function WorkspacesPage() {
                       </div>
                     </div>
                   </div>
-                ) : (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                    {[
-                      ['01', 'Open a matter', 'Name the deal or decision under review.'],
-                      ['02', 'Add a decision', 'Capture the choice and its deal impact.'],
-                      ['03', 'Attach evidence', 'Tie each claim to a path, quote, and hash.'],
-                    ].map(([number, title, body]) => (
-                      <div key={number} className="border border-line bg-surface-2/40 p-4">
-                        <p className="font-mono text-[0.62rem] text-accent">{number}</p>
-                        <p className="mt-3 text-sm font-semibold text-text">{title}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted">{body}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </Card>
 
               <Card flush className="overflow-hidden">
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-5">
                   <div>
-                    <p className="eyebrow">Matter register</p>
+                    <p className="eyebrow">Review list</p>
                     <h2 className="mt-2 text-2xl text-text">
-                      Open diligence rooms
+                      Your reviews
                     </h2>
                   </div>
                   <span className="font-mono text-xs text-subtle">{workspaces.length} matter{workspaces.length === 1 ? '' : 's'}</span>
                 </div>
 
-                {loadError ? (
-                  <p role="alert" className="p-5 text-sm text-danger">
-                    {loadError}
-                  </p>
-                ) : workspaces.length === 0 ? (
-                  <div className="p-5">
-                    <EmptyState
-                      title="No matters opened"
-                      description="Open a case file for the next decision you need to defend. Decisions, evidence, and approvals stay together."
-                    />
-                  </div>
-                ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[720px] border-collapse text-left">
                       <thead>
                         <tr className="border-b border-line font-mono text-[0.6rem] uppercase tracking-[0.14em] text-subtle">
-                          <th className="px-5 py-3 font-normal">Matter</th>
+                          <th className="px-5 py-3 font-normal">Review</th>
                           <th className="px-4 py-3 font-normal">Decisions</th>
                           <th className="px-4 py-3 font-normal">Members</th>
                           <th className="px-4 py-3 font-normal">Updated</th>
@@ -329,66 +373,17 @@ export default function WorkspacesPage() {
                       </tbody>
                     </table>
                   </div>
-                )}
               </Card>
             </div>
 
             <aside className="space-y-6">
-              <Card id="new-workspace" className="scroll-mt-24">
-                <p className="eyebrow">New matter</p>
-                <h2 className="mt-2 text-2xl text-text">Open a case file</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Name it after the decision under review. Evidence and approvals are scoped to
-                  this room.
-                </p>
-
-                <form onSubmit={handleCreate} className="mt-5 space-y-4">
-                  <Field label="Name">
-                    <Input
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      placeholder="Project Kestrel"
-                      maxLength={120}
-                      required
-                    />
-                  </Field>
-
-                  <Field
-                    label="Description"
-                    hint="Optional. The decision, the counterparty, or the question."
-                  >
-                    <Textarea
-                      value={description}
-                      onChange={(event) => setDescription(event.target.value)}
-                      placeholder="Should we proceed with the acquisition?"
-                      rows={4}
-                      maxLength={500}
-                    />
-                  </Field>
-
-                  {formError && (
-                    <p role="alert" className="text-xs text-danger">
-                      {formError}
-                    </p>
-                  )}
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    className="w-full"
-                    disabled={creating || name.trim().length === 0}
-                  >
-                    {creating ? 'Creating…' : 'Open case file'}
-                  </Button>
-                </form>
-              </Card>
-
+              {reviewForm}
               <Card>
-                <p className="eyebrow">What a matter holds</p>
+                <p className="eyebrow">What a review holds</p>
                 <ul className="mt-4 space-y-3 text-xs leading-relaxed text-muted">
                   <li className="flex gap-3">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-accent" />
-                    Decisions, owners, and deal impact.
+                    Decisions, owners, and impact.
                   </li>
                   <li className="flex gap-3">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-accent" />

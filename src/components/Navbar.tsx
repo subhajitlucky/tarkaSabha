@@ -18,7 +18,7 @@ const PUBLIC_LINKS = [
 ]
 
 const APP_LINKS = [
-  { href: '/workspaces', label: 'Workspaces', icon: 'workspaces' as const },
+  { href: '/workspaces', label: 'Reviews', icon: 'workspaces' as const },
 ]
 
 function NavIcon({ name }: { name: 'workspaces' | 'sample' }) {
@@ -162,13 +162,13 @@ export default function Navbar({ mode }: { mode: 'app' | 'marketing' }) {
           className="flex items-center gap-2 border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-text transition-colors hover:border-accent hover:text-accent"
         >
           <span className="font-mono text-xs">＋</span>
-          New workspace
+          Start a review
         </Link>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-5">
-        <p className="eyebrow px-3 pb-2">Workspace</p>
-        <nav aria-label="Workspace" className="space-y-0.5">
+        <p className="eyebrow px-3 pb-2">Review desk</p>
+        <nav aria-label="Review desk" className="space-y-0.5">
           {APP_LINKS.map((link) => (
             <Link
               key={link.href}
