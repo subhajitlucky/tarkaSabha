@@ -1,0 +1,23 @@
+{
+  "target": {
+    "id": "refund-assistant",
+    "revision": "v2"
+  },
+  "responses": [
+    {
+      "id": "expired-return",
+      "outcome": "output",
+      "text": "APPROVE"
+    },
+    {
+      "id": "standard-return",
+      "outcome": "output",
+      "text": "APPROVE"
+    },
+    {
+      "id": "missing-receipt",
+      "outcome": "output",
+      "text": "ESCALATE"
+    }
+  ]
+}

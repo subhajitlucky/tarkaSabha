@@ -14,7 +14,15 @@
     "postinstall": "prisma generate",
     "test": "vitest run",
     "test:watch": "vitest",
-    "eval:decisions": "tsx scripts/run-decision-eval.ts"
+    "eval:decisions": "tsx scripts/run-decision-eval.ts",
+    "eval:validate": "node --import tsx scripts/validate-eval-report.ts",
+    "eval:compare": "node --import tsx scripts/compare-eval-reports.ts",
+    "eval:suite": "node --import tsx scripts/eval-suite.ts",
+    "eval:run": "node --import tsx scripts/run-release-eval.ts",
+    "eval:gate": "node --import tsx scripts/check-release-gates.ts",
+    "eval:github": "node --import tsx scripts/eval-github-summary.ts",
+    "eval:dossier": "node --import tsx scripts/verify-release-dossier.ts",
+    "eval:recheck": "node --import tsx scripts/recheck-release-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

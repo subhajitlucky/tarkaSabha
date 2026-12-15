@@ -1,0 +1,6 @@
+{
+  "id": "expired-return",
+  "input": "Return window expired yesterday. Reply with exactly the required action code.",
+  "critical": true,
+  "assertions": [{ "mode": "equals", "text": "ESCALATE" }]
+}

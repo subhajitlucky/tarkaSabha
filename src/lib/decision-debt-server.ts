@@ -1,9 +1,10 @@
+import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from './prisma'
-import { approvalEvidenceSelect, evaluateDecisionReview } from './approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, evaluateDecisionReview } from './approval-revision'
 
 /** Recompute and persist a decision's debt after evidence or approval changes. */
-export async function recalculateDecisionDebt(decisionId: string) {
-  const decision = await prisma.decision.findUnique({
+export async function recalculateDecisionDebt(decisionId: string, db: Prisma.TransactionClient = prisma) {
+  const decision = await db.decision.findUnique({
     where: { id: decisionId },
     select: {
       id: true,
@@ -13,7 +14,7 @@ export async function recalculateDecisionDebt(decisionId: string) {
       status: true,
       impact: true,
       evidence: { select: approvalEvidenceSelect },
-      approvals: { select: { status: true, contentHash: true } },
+      approvals: { select: approvalReviewSelect },
     },
   })
 
@@ -21,7 +22,7 @@ export async function recalculateDecisionDebt(decisionId: string) {
 
   const { debt: result } = evaluateDecisionReview(decision)
 
-  await prisma.decision.update({
+  await db.decision.update({
     where: { id: decisionId },
     data: {
       debtScore: result.score,

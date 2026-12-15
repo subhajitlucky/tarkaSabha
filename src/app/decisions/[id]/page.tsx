@@ -3,12 +3,14 @@
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { EVAL_REPORT_MAX_BYTES } from '@/lib/eval-report'
 import { useAuth } from '@/components/AuthProvider'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, PageHeader } from '@/components/ui/EmptyState'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
+import { EvalComparison } from '@/components/decisions/EvalComparison'
 import { DecisionPins } from '@/components/decisions/DecisionPins'
 import { ReportShareControl } from '@/components/reports/ReportShareControl'
 import {
@@ -85,6 +87,9 @@ export default function DecisionPage() {
   const [confidence, setConfidence] = useState('MEDIUM')
   const [addingEvidence, setAddingEvidence] = useState(false)
   const [evidenceError, setEvidenceError] = useState('')
+  const [evalUploading, setEvalUploading] = useState(false)
+  const [evalError, setEvalError] = useState('')
+  const [evalFeedback, setEvalFeedback] = useState('')
 
   const loading = authLoading || (isAuthenticated && !loaded)
 
@@ -288,6 +293,40 @@ export default function DecisionPage() {
       setEvidenceError('Could not add the evidence.')
     } finally {
       setAddingEvidence(false)
+    }
+  }
+
+  const attachEvalReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!decision || evalUploading) return
+    const form = event.currentTarget
+    const file = new FormData(form).get('report')
+    setEvalFeedback('')
+    setEvalError('')
+    if (!(file instanceof File) || file.size === 0 || file.size > EVAL_REPORT_MAX_BYTES) {
+      setEvalError('Select a non-empty JSON report of up to 1 MiB.')
+      return
+    }
+    setEvalUploading(true)
+    try {
+      const response = await fetch(`/api/decisions/${decision.id}/eval-evidence`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: file,
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        const first = result.issues?.[0]
+        setEvalError(first ? `${first.path}: ${first.message}` : result.error || 'Could not attach the report.')
+        return
+      }
+      if (!result.alreadyAttached || !decision.evidence.some((item) => item.id === result.id)) await refreshReviewedDecision(decision.id, true)
+      setEvalFeedback(result.alreadyAttached ? 'This exact report is already attached.' : 'Eval report attached as unverified evidence.')
+      form.reset()
+    } catch {
+      setEvalError('Could not confirm the upload. Retry to check whether the report was attached.')
+    } finally {
+      setEvalUploading(false)
     }
   }
 
@@ -554,6 +593,27 @@ export default function DecisionPage() {
             <span className="font-mono text-xs text-subtle">{decision.evidence.length}</span>
           </div>
 
+          {canEdit && (
+            <details className="mb-4 border border-line bg-surface">
+              <summary className="cursor-pointer p-4 text-sm text-text">Attach an eval report</summary>
+              <form onSubmit={attachEvalReport} className="space-y-3 border-t border-line p-4">
+                <Field label="Eval report JSON" hint="Use the v1 report format, up to 1 MiB. Do not include secrets or personal data. Uploading does not verify the reported results.">
+                  <Input aria-label="Eval report JSON" type="file" name="report" accept=".json,application/json" required disabled={evalUploading} />
+                </Field>
+                <Button type="submit" disabled={evalUploading}>{evalUploading ? 'Attaching…' : 'Attach report'}</Button>
+                {evalError && <p role="alert" className="text-sm text-text">{evalError}</p>}
+                {evalFeedback && <p role="status" className="text-sm text-text">{evalFeedback}</p>}
+              </form>
+            </details>
+          )}
+          <EvalComparison
+            key={decision.id}
+            decisionId={decision.id}
+            reports={decision.evidence.filter((item) => item.evalReportKey)}
+            revision={decision.revision}
+            canReview={canEdit}
+            onReviewRecorded={() => refreshReviewedDecision(decision.id)}
+          />
           {decision.evidence.length === 0 ? (
             <EmptyState
               title="No evidence on the record"
@@ -583,6 +643,12 @@ export default function DecisionPage() {
                   </div>
 
                   <p className="break-words font-mono text-xs text-muted">{item.source}</p>
+
+                  {item.evalReportKey && (
+                    <a className="inline-block text-xs text-accent hover:underline" href={`/api/decisions/${decision.id}/eval-evidence/${item.id}`}>
+                      Download original eval report
+                    </a>
+                  )}
 
                   {item.snapshot && (
                     <a
@@ -1022,6 +1088,7 @@ export default function DecisionPage() {
                       </span>
                       <ApprovalBadge status={approval.status} />
                       {approval.freshness === 'STALE' && <Badge tone="neutral">Stale</Badge>}
+                      {approval.superseded && <Badge tone="neutral">Superseded</Badge>}
                       {approval.freshness === 'UNVERIFIABLE' && (
                         <Badge tone="neutral">Unverifiable revision</Badge>
                       )}
@@ -1032,7 +1099,12 @@ export default function DecisionPage() {
                       {formatDate(approval.decidedAt || approval.createdAt)}
                     </p>
                     {approval.note && (
-                      <p className="text-sm leading-relaxed text-muted">{approval.note}</p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{approval.note}</p>
+                    )}
+                    {Boolean(approval.releaseReview) && (
+                      <a className="inline-block text-xs text-accent hover:underline" href={`/api/decisions/${decision.id}/release-dossier/${approval.id}`}>
+                        Download release dossier
+                      </a>
                     )}
                     {approval.contentHash && (
                       <p

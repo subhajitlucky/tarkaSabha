@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
-import { approvalEvidenceSelect, evaluateDecisionReview } from '@/lib/approval-revision'
+import { approvalEvidenceSelect, approvalReviewSelect, evaluateDecisionReview } from '@/lib/approval-revision'
 import { buildWorkspaceInsights } from '@/lib/workspace-insights'
 import { getWorkspaceMembership } from '@/lib/workspaces'
 
@@ -34,7 +34,7 @@ export async function GET(
           outcome: true,
           revisitAt: true,
           evidence: { select: approvalEvidenceSelect },
-          approvals: { select: { status: true, contentHash: true } },
+          approvals: { select: approvalReviewSelect },
         },
       }),
       prisma.workspaceSource.findMany({

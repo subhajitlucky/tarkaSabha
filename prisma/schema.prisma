@@ -463,8 +463,18 @@ model Evidence {
   decision   Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
   snapshot   SourceSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: SetNull)
 
+  evalReportKey String?
+  evalReport    EvalEvidenceReport?
+
+  @@unique([decisionId, evalReportKey])
   @@index([decisionId, createdAt])
   @@index([snapshotId])
+}
+
+model EvalEvidenceReport {
+  evidenceId String   @id
+  original   Bytes
+  evidence   Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
 }
 
 model Approval {
@@ -478,6 +488,7 @@ model Approval {
   note       String?
   /// SHA-256 of the decision/evidence snapshot this approval covers.
   contentHash String?
+  releaseReview Json?
   createdAt  DateTime  @default(now())
   decidedAt  DateTime?
   decision   Decision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)

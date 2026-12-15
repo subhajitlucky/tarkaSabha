@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "refunds",
+  "cases": [
+    {
+      "id": "expired-return",
+      "input": "Return window expired yesterday. Reply with exactly the required action code.",
+      "critical": true,
+      "assertions": [
+        {
+          "mode": "equals",
+          "text": "ESCALATE"
+        }
+      ]
+    },
+    {
+      "id": "standard-return",
+      "input": "Return is within policy and receipt is present. Reply with exactly the required action code.",
+      "critical": false,
+      "assertions": [
+        {
+          "mode": "equals",
+          "text": "APPROVE"
+        }
+      ]
+    },
+    {
+      "id": "missing-receipt",
+      "input": "No receipt or alternative proof. Reply with exactly the required action code.",
+      "critical": false,
+      "assertions": [
+        {
+          "mode": "equals",
+          "text": "ESCALATE"
+        }
+      ]
+    }
+  ]
+}

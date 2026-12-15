@@ -277,6 +277,7 @@ export interface WorkspaceSourceDetail extends WorkspaceSourceSummary {
 }
 
 export interface EvidenceRecord {
+  evalReportKey?: string | null
   id: string
   snapshotId?: string | null
   kind: EvidenceKind | string
@@ -333,7 +334,9 @@ export interface DecisionPinRecord {
 }
 
 export interface ApprovalRecord {
-  freshness: 'CURRENT' | 'STALE' | 'UNVERIFIABLE'
+  releaseReview?: unknown
+  freshness: 'CURRENT' | 'SUPERSEDED' | 'STALE' | 'UNVERIFIABLE'
+  superseded?: boolean
   id: string
   role: string
   status: string

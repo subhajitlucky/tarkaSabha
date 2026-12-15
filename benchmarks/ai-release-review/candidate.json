@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "runId": "refund-bot-candidate",
+  "completedAt": "2026-12-15T07:10:00Z",
+  "suite": { "id": "refund-policy", "revision": "1" },
+  "target": { "id": "refund-assistant", "revision": "v2" },
+  "evaluator": { "name": "synthetic-demo", "version": "1" },
+  "cases": [
+    { "id": "standard-return", "outcome": "pass" },
+    { "id": "expired-return", "outcome": "fail" },
+    { "id": "receipt-missing", "outcome": "pass" },
+    { "id": "damaged-item", "outcome": "error" }
+  ]
+}
