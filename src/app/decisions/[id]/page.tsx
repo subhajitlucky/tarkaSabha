@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, PageHeader } from '@/components/ui/EmptyState'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
+import { EvalComparison } from '@/components/decisions/EvalComparison'
 import { DecisionPins } from '@/components/decisions/DecisionPins'
 import { ReportShareControl } from '@/components/reports/ReportShareControl'
 import {
@@ -605,6 +606,14 @@ export default function DecisionPage() {
               </form>
             </details>
           )}
+          <EvalComparison
+            key={decision.id}
+            decisionId={decision.id}
+            reports={decision.evidence.filter((item) => item.evalReportKey)}
+            revision={decision.revision}
+            canReview={canEdit}
+            onReviewRecorded={() => refreshReviewedDecision(decision.id)}
+          />
           {decision.evidence.length === 0 ? (
             <EmptyState
               title="No evidence on the record"
@@ -1089,7 +1098,7 @@ export default function DecisionPage() {
                       {formatDate(approval.decidedAt || approval.createdAt)}
                     </p>
                     {approval.note && (
-                      <p className="text-sm leading-relaxed text-muted">{approval.note}</p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{approval.note}</p>
                     )}
                     {approval.contentHash && (
                       <p

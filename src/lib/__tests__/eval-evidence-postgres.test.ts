@@ -3,6 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@/generated/prisma/client'
 import { approvalFreshness, evaluateDecisionReview } from '@/lib/approval-revision'
+import candidate from '../../../benchmarks/ai-release-review/candidate.json'
 import baseline from '../../../benchmarks/ai-release-review/baseline.json'
 
 const state = vi.hoisted(() => ({ db: null as unknown as PrismaClient, auth: vi.fn() }))
@@ -10,6 +11,7 @@ vi.mock('@/lib/prisma', () => ({ get prisma() { return state.db } }))
 vi.mock('@/auth', () => ({ auth: state.auth }))
 
 import { POST } from '@/app/api/decisions/[id]/eval-evidence/route'
+import { POST as approve } from '@/app/api/decisions/[id]/approvals/route'
 import { GET } from '@/app/api/decisions/[id]/eval-evidence/[evidenceId]/route'
 
 const url = process.env.TARKA_TEST_DATABASE_URL
@@ -67,6 +69,35 @@ describe.skipIf(!url)('eval imports on disposable PostgreSQL', () => {
         params: Promise.resolve({ id: decision.id, evidenceId: refreshed.evidence[0].id }),
       })
       expect(await download.text()).toBe(raw)
+
+      const attachCandidate = await POST(new Request('http://localhost/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(candidate),
+      }), { params: Promise.resolve({ id: decision.id }) })
+      expect(attachCandidate.status).toBe(201)
+      const candidateId = (await attachCandidate.json()).id
+      const both = await db.decision.findUniqueOrThrow({
+        where: { id: decision.id }, include: { evidence: true },
+      })
+      const currentRevision = evaluateDecisionReview({ ...both, approvals: [] }).revision
+      const hold = (revision: string, baselineId = refreshed.evidence[0].id) => approve(new Request('http://localhost/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          revision, status: 'REJECTED', note: 'The expired-return case regressed.',
+          releaseReview: { baselineId, candidateId },
+        }),
+      }) as never, { params: Promise.resolve({ id: decision.id }) })
+      expect((await hold(current.revision)).status).toBe(409)
+      expect((await hold(currentRevision, 'another-decisions-evidence')).status).toBe(400)
+      const verdict = await hold(currentRevision)
+      expect(verdict.status).toBe(201)
+      const recorded = await verdict.json()
+      expect(recorded).toMatchObject({ status: 'REJECTED', contentHash: currentRevision, freshness: 'CURRENT' })
+      expect(recorded.note).toContain('AI release verdict: HOLD')
+      expect(recorded.note).toContain('Candidate revision: v2')
+      expect(recorded.note).toContain(refreshed.evidence[0].sha256)
+      expect(recorded.note).toContain('The expired-return case regressed.')
+      expect((await db.decision.findUniqueOrThrow({ where: { id: decision.id } })).status).toBe('DRAFT')
     } finally {
       await db.workspace.delete({ where: { id: workspace.id } })
       await db.user.delete({ where: { id: user.id } })

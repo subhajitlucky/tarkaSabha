@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval:decisions": "tsx scripts/run-decision-eval.ts",
-    "eval:validate": "node --import tsx scripts/validate-eval-report.ts"
+    "eval:validate": "node --import tsx scripts/validate-eval-report.ts",
+    "eval:compare": "node --import tsx scripts/compare-eval-reports.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

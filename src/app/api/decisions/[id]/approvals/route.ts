@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/auth'
+import { compareEvalReports } from '@/lib/eval-comparison'
+import { parseEvalReport } from '@/lib/eval-report'
 import { recordAuditEvent } from '@/lib/audit'
 import { approvalEvidenceSelect, approvalFreshness, approvalRevision, isApprovalRevision } from '@/lib/approval-revision'
 import { recalculateDecisionDebt } from '@/lib/decision-debt-server'
@@ -88,6 +90,47 @@ export async function POST(
       )
     }
 
+    let recordedNote = note ?? null
+    if (body.releaseReview !== undefined) {
+      const review = body.releaseReview as { baselineId?: unknown; candidateId?: unknown } | null
+      const beforeId = review?.baselineId
+      const afterId = review?.candidateId
+      if ((body.status !== 'APPROVED' && body.status !== 'REJECTED') ||
+        typeof beforeId !== 'string' || beforeId.length > 128 || typeof afterId !== 'string' ||
+        afterId.length > 128 || beforeId === afterId || !note?.trim() || note.length > 450) {
+        return NextResponse.json({ error: 'Select two different reports and give a release reason (up to 450 characters).' }, { status: 400 })
+      }
+      const baselineEvidence = decision.evidence.find((item) => item.id === beforeId)
+      const candidateEvidence = decision.evidence.find((item) => item.id === afterId)
+      if (!baselineEvidence?.sha256 || !candidateEvidence?.sha256) {
+        return NextResponse.json({ error: 'Both reports must belong to the reviewed decision.' }, { status: 400 })
+      }
+      const reports = await prisma.evalEvidenceReport.findMany({
+        where: { evidenceId: { in: [beforeId, afterId] }, evidence: { decisionId: id } },
+        select: { evidenceId: true, original: true },
+      })
+      const parsed = [beforeId, afterId].map((evidenceId) => {
+        const report = reports.find((item) => item.evidenceId === evidenceId)
+        return report ? parseEvalReport(new TextDecoder().decode(report.original)) : null
+      })
+      const [baseline, candidate] = parsed
+      if (!baseline?.ok || !candidate?.ok) {
+        return NextResponse.json({ error: 'Both reports must be readable attached eval reports.' }, { status: 422 })
+      }
+      const comparison = compareEvalReports(baseline.report, candidate.report)
+      if (!comparison.ok) return NextResponse.json({ error: comparison.reason }, { status: 422 })
+
+      const verdict = body.status === 'APPROVED' ? 'SHIP' : 'HOLD'
+      recordedNote = [
+        'AI release verdict: ' + verdict,
+        'Baseline revision: ' + baseline.report.target.revision,
+        'Candidate revision: ' + candidate.report.target.revision,
+        'Baseline SHA-256: ' + baselineEvidence.sha256,
+        'Candidate SHA-256: ' + candidateEvidence.sha256,
+        'Reason: ' + note.trim(),
+      ].join('\n')
+    }
+
     const role = approvalRoleForWorkspaceRole(membership.role)
     const decidedAt = body.status === 'PENDING' ? null : new Date()
 
@@ -97,7 +140,7 @@ export async function POST(
         actorId: session.user.id,
         role,
         status: body.status,
-        note: note ?? null,
+        note: recordedNote,
         contentHash,
         decidedAt,
       },
