@@ -318,7 +318,7 @@ export default function ChatPage() {
     }
 
     const tick = async () => {
-      if (!isActive) return
+      if (!isActive || document.hidden) return
       await fetchMessages()
     }
 
@@ -331,10 +331,12 @@ export default function ChatPage() {
     loadChat()
     loadDeliverables()
     tick()
+    document.addEventListener('visibilitychange', tick)
     const interval = setInterval(tick, 3000)
 
     return () => {
       isActive = false
+      document.removeEventListener('visibilitychange', tick)
       clearInterval(interval)
     }
   }, [chatId, fetchMessages, fetchArtifacts])

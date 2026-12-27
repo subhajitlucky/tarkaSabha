@@ -40,7 +40,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
 
     // Listen for session changes
-    const interval = setInterval(() => {
+    const refreshSession = () => {
+      if (document.hidden) return
       fetch(`/api/auth/session?t=${Date.now()}`, { cache: 'no-store' })
         .then(res => res.json())
         .then(data => {
@@ -49,9 +50,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         })
         .catch(() => setSession(null))
-    }, 30000)
-
-    return () => clearInterval(interval)
+    }
+    const interval = setInterval(refreshSession, 30000)
+    document.addEventListener('visibilitychange', refreshSession)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshSession)
+    }
   }, [])
 
   const signIn = async () => {
