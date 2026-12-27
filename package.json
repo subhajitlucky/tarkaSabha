@@ -56,7 +56,7 @@
     "@prisma/config": {
       "effect": "3.22.1"
     },
-    "minimatch@10.2.6": "11.0.8",
+    "minimatch@10.2.6": "11.0.28",
     "mysql2": "3.25.0"
   }
 }
